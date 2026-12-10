@@ -25,18 +25,20 @@ Date: 2026-12-10 (America/New_York)
 
 - Central catalog in `src/data/exercises/catalog.ts` (~55 records)
 - Added missing V3 variations: lat kneeling, upper trap, side-lying quad, figure-four, soleus calf, ankle circles, shoulder/wrist circles, forearm rotations, lateral leg swings, pelvic tilts, knee rolls, movement rehearsal
-- Open-book tutorial URL set to Physitrack side-lying thoracic rotation L3
 - Everyday stretch renamed to Quick Stretch; legacy id archived
+- All Physitrack tutorial links replaced with free public guides (ACE, Merck Manuals, Yoga Journal, Dani Winks, Versus Arthritis, Cleveland Clinic, Mayo Clinic, South Tees NHS)
 
 ## 3. Tutorial links verified (HTTP accessibility)
 
 Reached HTTP 200 via automated check (page exists; **not** video-watched):
 
-- Most Physitrack URLs in the catalog (including triple-hyphen variants)
-- ACE butterfly & straddle articles
-- Yoga Journal monkey / hanumanasana pages
-- Dani Winks front-split, middle-split/straddle, pancake, hip-anatomy pages
-- Merck wrist flexor & extensor pages
+- ACE exercise-library and stretch articles used after Physitrack removal
+- Yoga Journal pose and stretch articles
+- Dani Winks frogger / adductor / 90-90 pages
+- Merck Manuals stretch video pages (hamstring, gastroc, soleus, wrist, quad)
+- Versus Arthritis joint exercise pages
+- Cleveland Clinic piriformis figure-four article
+- South Tees NHS wrist ROM page
 - AOSSM flexibility page
 - PMC consensus article
 
