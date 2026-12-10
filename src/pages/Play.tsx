@@ -51,11 +51,13 @@ export function Play() {
   const [restored, setRestored] = useState(false)
   const [voiceStatus, setVoiceStatus] = useState('Voice off')
   const [heard, setHeard] = useState('')
+  const [voiceEpoch, setVoiceEpoch] = useState(0)
 
   const activeMsRef = useRef(0)
   const tickRef = useRef<number | null>(null)
   const getSetRef = useRef<number | null>(null)
   const finishRef = useRef<(forced?: 'completed' | 'partial' | 'skipped') => void>(() => {})
+  const voiceHandlerRef = useRef<(command: VoiceCommand) => void>(() => {})
   const phase = phases[index] as Phase | undefined
   const nextPhase = phases[index + 1] as Phase | undefined
 
@@ -95,17 +97,17 @@ export function Play() {
       setVoiceStatus('Voice off')
       return
     }
+    // Keep one listener for the whole play session so mid-hold "next" still works.
     const listener = createVoiceListener({
       enabled: true,
       onStatus: setVoiceStatus,
       onCommand: (command, transcript) => {
         setHeard(transcript)
-        handleVoice(command)
+        voiceHandlerRef.current(command)
       },
     })
     return () => listener.stop()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.voiceEnabled, stage, index])
+  }, [settings.voiceEnabled, voiceEpoch])
 
   useEffect(
     () => () => {
@@ -322,24 +324,52 @@ export function Play() {
   }
 
   function handleVoice(command: VoiceCommand) {
-    if (command === 'start' && (stage === 'ready' || stage === 'paused')) {
+    // Always act on the live stage so "next" works mid-hold / mid get-set.
+    if (command === 'start') {
       if (stage === 'paused') resume()
-      else startPhase()
-    } else if (command === 'pause' && (stage === 'running' || stage === 'getset')) pause()
-    else if (command === 'resume' && stage === 'paused') resume()
-    else if (command === 'next') {
+      else if (stage === 'ready') startPhase()
+      else if (stage === 'reps') finishCurrent('completed')
+      return
+    }
+    if (command === 'pause') {
+      if (stage === 'running' || stage === 'getset') pause()
+      return
+    }
+    if (command === 'resume') {
+      if (stage === 'paused') resume()
+      else if (stage === 'ready') startPhase()
+      return
+    }
+    if (command === 'next') {
+      // Mid-move: count partial/completed from elapsed time, then advance.
       if (stage === 'reps') finishCurrent('completed')
-      else if (stage === 'running' || stage === 'paused') finishCurrent()
+      else if (stage === 'running' || stage === 'paused' || stage === 'getset') finishCurrent()
       else finishCurrent('skipped')
-    } else if (command === 'back') back()
-    else if (command === 'skip') skip()
-    else if (command === 'repeat') {
+      return
+    }
+    if (command === 'back') {
+      back()
+      return
+    }
+    if (command === 'skip') {
+      skip()
+      return
+    }
+    if (command === 'repeat') {
+      clearTickers()
       activeMsRef.current = 0
       if (phase?.seconds != null) setRemainingMs(phase.seconds * 1000)
       setStage('ready')
-    } else if (command === 'help') setHelpOpen(true)
-    else if (command === 'end') setEndConfirm(true)
+      return
+    }
+    if (command === 'help') {
+      setHelpOpen(true)
+      return
+    }
+    if (command === 'end') setEndConfirm(true)
   }
+
+  voiceHandlerRef.current = handleVoice
 
   if (!routine) {
     return (
@@ -530,10 +560,15 @@ export function Play() {
         </button>
       </div>
 
-      <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>
+      <button
+        type="button"
+        className="btn btn-ghost"
+        style={{ justifyContent: 'flex-start', minHeight: '2.5rem', fontSize: '0.85rem', fontWeight: 500 }}
+        onClick={() => setVoiceEpoch((n) => n + 1)}
+      >
         {voiceStatus}
-        {heard ? ` · Heard: ${heard}` : ''}
-      </p>
+        {heard ? ` · Heard: ${heard}` : ' · Say next, pause, skip, back, start'}
+      </button>
 
       {helpOpen ? (
         <div className="help-panel">

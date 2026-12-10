@@ -17,3 +17,39 @@ for (const [a,b,e] of cases) {
 }
 if (fail) process.exit(1)
 console.log('classifyPhase ok')
+
+function parseVoiceCommand(raw) {
+  const COMMANDS = [
+    { phrase: /\b(what('?s| is)?\s+next|next\s+(one|move|stretch|exercise)|go\s+next|move\s+on)\b/, command: 'next' },
+    { phrase: /\bnext\b/, command: 'next' },
+    { phrase: /\b(go\s+back|previous|back)\b/, command: 'back' },
+    { phrase: /\b(skip(\s+(this|it|move|stretch))?|pass)\b/, command: 'skip' },
+    { phrase: /\b(pause|hold on|freeze)\b/, command: 'pause' },
+    { phrase: /\b(resume|continue|unpause|keep going)\b/, command: 'resume' },
+    { phrase: /\b(start|begin|go)\b/, command: 'start' },
+    { phrase: /\b(repeat|again|redo)\b/, command: 'repeat' },
+    { phrase: /\b(help|how|form)\b/, command: 'help' },
+    { phrase: /\b(end(\s+session)?|finish|done for now|stop session)\b/, command: 'end' },
+    { phrase: /\bstop\b/, command: 'pause' },
+  ]
+  const transcript = raw.toLowerCase().replace(/[^\w\s']/g, ' ').replace(/\s+/g, ' ').trim()
+  for (const row of COMMANDS) if (row.phrase.test(transcript)) return row.command
+  return null
+}
+const voiceCases = [
+  ['next', 'next'],
+  ['go next please', 'next'],
+  ["what's next", 'next'],
+  ['skip this', 'skip'],
+  ['pause', 'pause'],
+  ['stop', 'pause'],
+  ['end session', 'end'],
+  ['hello there', null],
+]
+let vf = 0
+for (const [t, e] of voiceCases) {
+  const got = parseVoiceCommand(t)
+  if (got !== e) { console.error('voice fail', t, got, e); vf++ }
+}
+if (vf) process.exit(1)
+console.log('voice parse ok')
