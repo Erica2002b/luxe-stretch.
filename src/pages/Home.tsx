@@ -1,0 +1,147 @@
+import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { activeStretchRoutines } from '../data/routines'
+import { evidencePrinciples, principleReferences, principlesDisclaimer } from '../data/principles'
+import {
+  loadSession,
+  loadSettings,
+  needsBackupNudge,
+  type ActiveSession,
+} from '../lib/storage'
+import { estimateDurationMs, formatMinutes } from '../lib/session'
+
+export function Home() {
+  const navigate = useNavigate()
+  const [session, setSession] = useState<ActiveSession | null>(null)
+  const [backupNudge, setBackupNudge] = useState(false)
+  const settings = useMemo(() => loadSettings(), [])
+
+  useEffect(() => {
+    setSession(loadSession())
+    setBackupNudge(needsBackupNudge())
+  }, [])
+
+  function startFresh(path: string) {
+    const active = loadSession()
+    if (active) {
+      const ok = window.confirm(
+        `You have an unfinished “${active.title}” session. Start something else and leave that one paused?`,
+      )
+      if (!ok) {
+        navigate(`/play?flow=${active.routineId}${active.modeId ? `&mode=${active.modeId}` : ''}`)
+        return
+      }
+    }
+    navigate(path)
+  }
+
+  const primary = activeStretchRoutines.filter((r) => r.category === 'primary')
+  const quick = activeStretchRoutines.find((r) => r.id === 'quick-stretch')
+
+  return (
+    <main className="app-shell">
+      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem' }}>
+        <div>
+          <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>
+            Intermediate progressive flexibility
+          </p>
+          <h1 className="brand">Luxe Stretch</h1>
+        </div>
+        <Link to="/settings" className="muted" style={{ fontSize: '0.95rem' }}>
+          Settings
+        </Link>
+      </header>
+
+      <p style={{ margin: 0 }}>
+        Structured stretch and mobility for the flexibility you already have — not another beginner reset.
+        Passive range and active control are different abilities; conditioning stays separate.
+      </p>
+
+      {backupNudge ? (
+        <Link to="/backup" className="banner banner-warn">
+          It’s been a while. Save a backup before you migrate or clear anything.
+        </Link>
+      ) : null}
+
+      {session ? (
+        <Link
+          to={`/play?flow=${session.routineId}${session.modeId ? `&mode=${session.modeId}` : ''}`}
+          className="banner banner-resume"
+        >
+          Resume {session.title} · step {session.index + 1}
+        </Link>
+      ) : null}
+
+      {quick ? (
+        <button
+          type="button"
+          className="hero-cta"
+          onClick={() => startFresh('/play?flow=quick-stretch')}
+          style={{ border: 0, textAlign: 'left', width: '100%' }}
+        >
+          <h2>Quick Stretch</h2>
+          <p>
+            {quick.line} · ~{formatMinutes(estimateDurationMs(quick.id, settings))}
+          </p>
+        </button>
+      ) : null}
+
+      <div style={{ display: 'grid', gap: '0.55rem' }}>
+        {primary.map((routine) => {
+          const needsSetup = Boolean(routine.modes?.length) || routine.id === 'after-pole' || routine.id === 'gentle-back'
+          const to = needsSetup ? `/setup?kind=${routine.id}` : `/play?flow=${routine.id}`
+          const est = formatMinutes(estimateDurationMs(routine.id, settings, { modeId: routine.modes?.[0]?.id }))
+          return (
+            <button
+              key={routine.id}
+              type="button"
+              className="card card-link"
+              onClick={() => startFresh(to)}
+              style={{ textAlign: 'left', width: '100%' }}
+            >
+              <p className="font-display" style={{ margin: 0, fontSize: '1.4rem', lineHeight: 1 }}>
+                {routine.title}
+              </p>
+              <p className="muted" style={{ margin: '0.35rem 0 0', fontSize: '0.95rem' }}>
+                {routine.line} · ~{est}
+              </p>
+            </button>
+          )
+        })}
+      </div>
+
+      <details className="card">
+        <summary className="font-display" style={{ fontSize: '1.25rem', cursor: 'pointer' }}>
+          How this program thinks
+        </summary>
+        <ul style={{ margin: '0.75rem 0 0', paddingLeft: '1.1rem' }}>
+          {evidencePrinciples.slice(0, 6).map((p) => (
+            <li key={p} style={{ marginBottom: '0.35rem' }}>
+              {p}
+            </li>
+          ))}
+        </ul>
+        <p className="muted" style={{ margin: '0.75rem 0 0', fontSize: '0.9rem' }}>
+          {principlesDisclaimer}
+        </p>
+        <div style={{ display: 'grid', gap: '0.35rem', marginTop: '0.4rem' }}>
+          {principleReferences.slice(0, 4).map((ref) => (
+            <a key={ref.url} href={ref.url} target="_blank" rel="noreferrer" className="muted" style={{ fontSize: '0.9rem' }}>
+              {ref.label}
+            </a>
+          ))}
+        </div>
+      </details>
+
+      <nav className="footer-nav">
+        <Link to="/planner">Weekly plan</Link>
+        <Link to="/progress">Progress</Link>
+        <Link to="/history">History</Link>
+        <Link to="/library">Exercise library</Link>
+        <Link to="/archive">Archive</Link>
+        <Link to="/backup">Backup</Link>
+        <Link to="/settings">Settings</Link>
+      </nav>
+    </main>
+  )
+}

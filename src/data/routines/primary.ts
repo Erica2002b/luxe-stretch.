@@ -1,10 +1,3 @@
-/**
- * V3 primary stretch routines.
- *
- * Missing catalog ids referenced by the user spec (not present in
- * `src/data/exercises/catalog.ts`):
- * - upper-trapezius (optional add-on for daily-full-body / pole-shoulder)
- */
 import type { Routine, RoutineItem } from '../types'
 
 const item = (
@@ -12,37 +5,41 @@ const item = (
   extras: Omit<RoutineItem, 'exerciseId'> = {},
 ): RoutineItem => ({ exerciseId, ...extras })
 
-const beforePolePole: RoutineItem[] = [
-  item('pre-walk'),
-  item('wrist-range-bends'),
-  item('overhead-arm-sweeps'),
-  item('scapular-push-up'),
-  item('cat-camel'),
-  item('hip-circles-standing'),
-  item('leg-swings-sagittal'),
-  item('pole-step-arounds'),
-]
-
-const beforePoleFloorwork: RoutineItem[] = [
-  item('pre-walk'),
-  item('wrist-range-bends'),
-  item('overhead-arm-sweeps'),
-  item('cat-camel'),
-  item('hip-circles-standing'),
-  item('leg-swings-sagittal'),
-  item('ankle-knee-to-wall'),
-]
-
-const beforePoleHeels: RoutineItem[] = [
-  item('pre-walk'),
-  item('ankle-knee-to-wall'),
-  item('foot-articulation'),
-  item('hip-circles-standing'),
-  item('leg-swings-sagittal'),
-  item('calf-wall-gastroc', {
-    doseOverride: { secondsMin: 15, secondsMax: 20 },
-    optional: true,
+const beforePole: RoutineItem[] = [
+  item('pre-walk', {
+    doseOverride: { kind: 'warmup', seconds: 300, warmup: true, sides: false, rounds: 1 },
   }),
+  item('shoulder-circles'),
+  item('overhead-arm-sweeps', { doseOverride: { target: '10 repetitions', sides: false, rounds: 1 } }),
+  item('wrist-circles'),
+  item('wrist-range-bends', { doseOverride: { target: '8 cycles', sides: false, rounds: 1 } }),
+  item('forearm-rotations'),
+  item('leg-swings-sagittal', { doseOverride: { target: '8 swings', sides: true, rounds: 1 } }),
+  item('movement-rehearsal'),
+]
+
+const beforeFloorwork: RoutineItem[] = [
+  item('pre-walk', {
+    doseOverride: { kind: 'warmup', seconds: 300, warmup: true, sides: false, rounds: 1 },
+  }),
+  item('cat-camel', { doseOverride: { target: '6 controlled cycles', sides: false, rounds: 1 } }),
+  item('open-book-twist', { doseOverride: { target: '5 opens', sides: true, rounds: 1 } }),
+  item('wrist-range-bends'),
+  item('leg-swings-sagittal', { doseOverride: { target: '8 swings', sides: true, rounds: 1 } }),
+  item('rock-back-adductor'),
+  item('movement-rehearsal'),
+]
+
+const beforeHeels: RoutineItem[] = [
+  item('pre-walk', {
+    doseOverride: { kind: 'warmup', seconds: 300, warmup: true, sides: false, rounds: 1 },
+  }),
+  item('ankle-circles-seated'),
+  item('ankle-knee-to-wall', { doseOverride: { target: '8 glides', sides: true, rounds: 1 } }),
+  item('leg-swings-sagittal', { doseOverride: { target: '8 swings', sides: true, rounds: 1 } }),
+  item('leg-swings-lateral', { doseOverride: { target: '8 swings', sides: true, rounds: 1 } }),
+  item('foot-articulation'),
+  item('movement-rehearsal'),
 ]
 
 function unionItems(...lists: RoutineItem[][]): RoutineItem[] {
@@ -62,262 +59,295 @@ export const primaryRoutines: Routine[] = [
   {
     id: 'daily-full-body',
     title: 'Daily Full-Body Flexibility',
-    kicker: 'Every day',
-    line: 'Spine and upper-body mobility, then lower-body openers. Keep every hold conversational.',
+    kicker: '15–20 min',
+    line: 'Broad mobility that supports focused split work without replacing it.',
     purpose:
-      'A full-body flexibility pass covering spinal mobility, shoulders, and the main hip openers without forcing splits.',
-    estimatedMinutes: [12, 18],
+      'Maintain general mobility while supporting gradual improvement. On focused flexibility days, skip overlapping static stretches or swap them for gentle mobility.',
+    estimatedMinutes: [15, 20],
     safety:
-      'Warm up lightly first. Ease out of sharp joint pain. Upper-trapezius stretch is optional when a catalog entry exists.',
+      'Warm first. Stretch to tolerable muscular tension, not sharp pain. Passive flexibility and active control are different abilities.',
     category: 'primary',
     items: [
-      // Spine / upper
       item('cat-camel'),
-      item('thread-the-needle'),
-      item('cross-body-shoulder', {
-        doseOverride: { secondsMin: 20, secondsMax: 30 },
+      item('open-book-twist', { doseOverride: { target: '6 repetitions', sides: true, rounds: 1 } }),
+      item('wrist-range-bends'),
+      item('cross-body-shoulder', { doseOverride: { seconds: 30, sides: true, rounds: 1 } }),
+      item('chest-doorway', { doseOverride: { seconds: 30, sides: true, rounds: 1 } }),
+      item('lat-kneeling-supported'),
+      item('upper-trapezius-seated', { optional: true }),
+      item('hip-flexor-half-kneeling', { doseOverride: { seconds: 30, sides: true, rounds: 1 } }),
+      item('quad-side-lying'),
+      item('figure-four-supine'),
+      item('hamstring-supine', { doseOverride: { seconds: 30, sides: true, rounds: 1 } }),
+      item('butterfly-seated', { doseOverride: { seconds: 30, sides: false, rounds: 1 } }),
+      item('seated-straddle', {
+        doseOverride: { seconds: 30, sides: false, rounds: 1, kind: 'hold' },
       }),
-      item('triceps-overhead', {
-        doseOverride: { secondsMin: 20, secondsMax: 30 },
-      }),
-      item('puppy-pose'),
-      // Lower extras
-      item('butterfly-seated'),
-      item('frog-adductor'),
-      item('ninety-ninety-hips'),
-      // upper-trapezius optional — missing from catalog (see file header)
+      item('calf-wall-gastroc'),
+      item('calf-wall-soleus'),
+      item('ankle-circles-seated'),
     ],
   },
   {
     id: 'front-split',
     title: 'Front-Split Progression',
-    kicker: 'Twice a week',
-    line: 'Walk optional, then swings, hip flexor ×2, quad, ham, half split ×2, front split ×2.',
+    kicker: '20–25 min',
+    line: 'Right and left front splits with independent side tracking.',
     purpose:
-      'Progress front-split range with warm dynamic work, then supported static holds. Change one variable at a time.',
-    estimatedMinutes: [15, 25],
+      'Improve front-leg hamstring flexibility, rear-leg hip extension, and controlled split positioning. Main progressions: hip flexor, half split, supported front split.',
+    estimatedMinutes: [20, 25],
     safety:
-      'Hands on blocks. Square hips. Never bounce into the split. Skip the deeper hold on sore days.',
+      'Keep the pelvis oriented forward. Avoid twisting to fake a flatter split, knee hyperextension, or bouncing. Enter and exit slowly. Never force oversplits or partner pressure.',
     category: 'primary',
     items: [
       item('easy-walk', {
         optional: true,
-        doseOverride: { kind: 'warmup', seconds: 120, warmup: true, sides: false, rounds: 1 },
+        doseOverride: { kind: 'warmup', seconds: 300, warmup: true, sides: false, rounds: 1 },
       }),
-      item('leg-swings-sagittal'),
-      item('lunge-hip-opener', {
-        doseOverride: { rounds: 2, secondsMin: 30, secondsMax: 45 },
+      item('leg-swings-sagittal', { doseOverride: { target: '10 swings', sides: true, rounds: 1 } }),
+      item('hip-flexor-half-kneeling', {
+        doseOverride: { rounds: 2, secondsMin: 30, secondsMax: 45, sides: true },
       }),
-      item('couch-stretch', {
-        doseOverride: { secondsMin: 30, secondsMax: 45 },
+      item('quad-side-lying', {
+        doseOverride: { rounds: 1, secondsMin: 30, secondsMax: 45, sides: true },
       }),
-      item('active-leg-raise'),
+      item('hamstring-supine', {
+        doseOverride: { rounds: 1, secondsMin: 30, secondsMax: 45, sides: true },
+      }),
       item('half-split-supported', {
-        doseOverride: { rounds: 2, secondsMin: 20, secondsMax: 30 },
+        doseOverride: { rounds: 2, secondsMin: 30, secondsMax: 45, sides: true },
       }),
       item('front-split-supported', {
-        doseOverride: { rounds: 2, secondsMin: 20, secondsMax: 40 },
-      }),
-      item('front-split-deeper', {
-        optional: true,
-        doseOverride: { secondsMin: 15, secondsMax: 25 },
+        doseOverride: { rounds: 2, secondsMin: 20, secondsMax: 40, sides: true },
       }),
     ],
   },
   {
     id: 'middle-split',
     title: 'Middle-Split Progression',
-    kicker: 'Twice a week',
-    line: 'Adductor rocks and lunges into a supported middle split, then active side control.',
+    kicker: '15–25 min',
+    line: 'Supported hip abduction and adductor flexibility.',
     purpose:
-      'Build middle-split tolerance with progressive adductor loading and a calm supported hold.',
+      'Improve hip abduction and adductor flexibility in a supported middle-split position. Hip anatomy varies—do not assume a flat split is available for every body.',
     estimatedMinutes: [15, 25],
     safety:
-      'Kneecaps track kindly. Do not drop into end range. Stop for sharp groin or knee pain.',
+      'Stop for sharp groin pain, deep hip pinching, knee pain, or instability. Pad the knees in frog. Match the forward-facing knee/toe middle-split variation with torso inclined and hands supporting.',
     category: 'primary',
     items: [
-      item('butterfly-seated'),
+      item('easy-walk', {
+        optional: true,
+        doseOverride: { kind: 'warmup', seconds: 300, warmup: true, sides: false, rounds: 1 },
+      }),
+      item('leg-swings-lateral'),
       item('rock-back-adductor'),
       item('lateral-lunge-adductor', {
-        doseOverride: { secondsMin: 20, secondsMax: 30 },
+        doseOverride: { rounds: 2, secondsMin: 30, secondsMax: 45, sides: true },
       }),
       item('frog-adductor', {
-        doseOverride: { secondsMin: 30, secondsMax: 45 },
+        doseOverride: { rounds: 2, secondsMin: 30, secondsMax: 45, sides: false },
       }),
       item('middle-split-supported', {
-        doseOverride: { rounds: 2, secondsMin: 20, secondsMax: 40 },
+        doseOverride: { rounds: 2, secondsMin: 20, secondsMax: 40, sides: false },
       }),
-      item('side-kick-active'),
     ],
   },
   {
     id: 'straddle-pancake',
     title: 'Straddle & Pancake Progression',
-    kicker: 'Twice a week',
-    line: 'Tall seated straddle, side reaches, then a supported pancake fold.',
+    kicker: '15–20 min',
+    line: 'Separate goal from middle splits: width then hinge depth.',
     purpose:
-      'Develop straddle sit height and forward-fold depth with a long spine, separate from middle-split end-range work.',
-    estimatedMinutes: [12, 20],
+      'Improve seated straddle width and forward hip-hinge depth. Do not widen the straddle and deepen the fold at the same time.',
+    estimatedMinutes: [15, 20],
     safety:
-      'Sit on a cushion if you cannot sit tall. Hinge from the hips; do not round to chase the floor.',
+      'Keep both sitting bones supported. Use a cushion under the pelvis if needed. Avoid forcing the chest down by rounding the low back.',
     category: 'primary',
     items: [
-      item('seated-straddle', {
-        doseOverride: { rounds: 2, secondsMin: 20, secondsMax: 30 },
+      item('easy-walk', {
+        optional: true,
+        doseOverride: { kind: 'warmup', seconds: 300, warmup: true, sides: false, rounds: 1 },
       }),
-      item('straddle-side-reach', {
-        doseOverride: { secondsMin: 15, secondsMax: 25 },
+      item('rock-back-adductor'),
+      item('butterfly-seated', {
+        doseOverride: { rounds: 1, secondsMin: 30, secondsMax: 45, sides: false },
+      }),
+      item('hamstring-supine', {
+        doseOverride: { rounds: 1, secondsMin: 30, secondsMax: 45, sides: true },
+      }),
+      item('seated-straddle', {
+        doseOverride: { rounds: 2, seconds: 30, sides: false },
       }),
       item('pancake-straddle', {
-        doseOverride: { secondsMin: 30, secondsMax: 60 },
+        doseOverride: { rounds: 2, secondsMin: 30, secondsMax: 45, sides: false },
       }),
     ],
   },
   {
     id: 'pole-shoulder',
     title: 'Pole Shoulder & Upper-Body Mobility',
-    kicker: 'Before upper-heavy days',
-    line: 'Sweeps, scapular control, wall angels, then soft shoulder and lat openers.',
+    kicker: '10–15 min',
+    line: 'Overhead, thoracic rotation, chest, lats, and forearms.',
     purpose:
-      'Prep shoulders and upper back for overhead and grip-heavy pole work without long end-range forcing.',
-    estimatedMinutes: [8, 14],
+      'Support comfortable overhead positioning, shoulder mobility, thoracic rotation, and forearm flexibility for pole.',
+    estimatedMinutes: [10, 15],
     safety:
-      'Reduce overhead range if the shoulder pinches. This is mobility, not strength conditioning.',
+      'Avoid excessive pressure, shoulder joint pinching, and passive hanging from the pole. Keep wrist flexor and extensor stretches correctly distinguished.',
     category: 'primary',
     items: [
       item('overhead-arm-sweeps'),
-      item('scapular-push-up'),
-      item('wall-angels'),
-      item('cross-body-shoulder', {
-        doseOverride: { secondsMin: 20, secondsMax: 30 },
+      item('open-book-twist', { doseOverride: { target: '6 per side', sides: true, rounds: 1 } }),
+      item('cross-body-shoulder', { doseOverride: { rounds: 2, seconds: 30, sides: true } }),
+      item('chest-doorway', { doseOverride: { rounds: 2, seconds: 30, sides: true } }),
+      item('lat-kneeling-supported'),
+      item('triceps-overhead', { doseOverride: { seconds: 30, sides: true, rounds: 1 } }),
+      item('wrist-flexor', {
+        doseOverride: { secondsMin: 20, secondsMax: 30, sides: true, rounds: 1 },
       }),
-      item('triceps-overhead', {
-        doseOverride: { secondsMin: 20, secondsMax: 30 },
+      item('wrist-extensor', {
+        doseOverride: { secondsMin: 20, secondsMax: 30, sides: true, rounds: 1 },
       }),
-      item('chest-doorway'),
-      item('puppy-pose'),
-      // upper-trapezius optional — missing from catalog (see file header)
     ],
   },
   {
     id: 'before-pole',
-    title: 'Before Pole',
-    kicker: 'Warm up',
-    line: 'Pick pole, floorwork, heels, or mixed. Stay springy—no long static holds.',
+    title: 'Before-Pole Dynamic Mobility',
+    kicker: '10–15 min',
+    line: 'Pole, floorwork, heels, or mixed—dynamic first.',
     purpose:
-      'Dynamic mobility matched to the session type. Dynamic mobility alone does not replace movement-specific preparation for skills, climbs, or choreography.',
-    estimatedMinutes: [6, 12],
-    safety:
-      'Start with a small range. Use stable support for swings. Mark skills easy; this is not strength work.',
+      'Dynamic mobility for demanding dance and pole activity. Dynamic mobility alone does not replace movement-specific preparation and gradual skill rehearsal before hard work.',
+    estimatedMinutes: [10, 15],
+    safety: 'Start small. Use stable support for swings. Keep intensity easy.',
     category: 'primary',
-    items: beforePolePole,
+    items: beforePole,
     modes: [
-      { id: 'pole', label: 'Pole', items: beforePolePole },
-      { id: 'floorwork', label: 'Floorwork', items: beforePoleFloorwork },
-      { id: 'heels', label: 'Heels', items: beforePoleHeels },
+      { id: 'pole', label: 'Pole mode', items: beforePole },
+      { id: 'floorwork', label: 'Floorwork mode', items: beforeFloorwork },
+      { id: 'heels', label: 'Heels mode', items: beforeHeels },
       {
         id: 'mixed',
-        label: 'Mixed',
-        items: unionItems(beforePolePole, beforePoleFloorwork, beforePoleHeels),
+        label: 'Mixed mode',
+        items: unionItems(beforePole, beforeFloorwork, beforeHeels),
       },
     ],
   },
   {
     id: 'after-pole',
-    title: 'After Pole',
-    kicker: 'Cool down',
-    line: 'Short reset. Turn on only the modules you practiced.',
+    title: 'After-Pole Stretching',
+    kicker: '5–10 min',
+    line: 'Optional modules for what you practiced. Not DOMS prevention.',
     purpose:
-      'Optional cool-down modules for grip, floorwork, and heels. Not a second flexibility workout.',
-    estimatedMinutes: [3, 8],
-    safety:
-      'Do not pull hard on tired wrists or shoulders. Choose one lower-body stretch when both heels and floorwork were practiced.',
+      'Optional cool-down. Post-exercise stretching is optional and is not a proven method of preventing delayed-onset muscle soreness. Do not add deep split training after an especially demanding session.',
+    estimatedMinutes: [5, 10],
+    safety: 'One comfortable 20–30 second hold per side for selected static stretches. Do not require every stretch after every session.',
     category: 'primary',
-    items: [
-      item('easy-walk', {
-        optional: true,
-        doseOverride: { kind: 'warmup', seconds: 120, warmup: true, sides: false, rounds: 1 },
-      }),
-      item('chest-doorway', { optional: true }),
-      item('childs-pose'),
-    ],
+    items: [],
     modes: [
       {
         id: 'grip',
-        label: 'Grip',
+        label: 'Pole & grip work',
         items: [
-          item('wrist-flexor', { module: 'grip' }),
-          item('wrist-extensor', { module: 'grip' }),
+          item('wrist-flexor', { module: 'grip', doseOverride: { seconds: 25, sides: true, rounds: 1 } }),
+          item('wrist-extensor', { module: 'grip', doseOverride: { seconds: 25, sides: true, rounds: 1 } }),
+          item('chest-doorway', { module: 'grip', doseOverride: { seconds: 25, sides: true, rounds: 1 } }),
+          item('lat-kneeling-supported', {
+            module: 'grip',
+            doseOverride: { seconds: 25, sides: false, rounds: 1 },
+          }),
         ],
       },
       {
         id: 'floorwork',
         label: 'Floorwork',
         items: [
-          item('hip-flexor-half-kneeling', { module: 'floorwork', optional: true }),
-          item('hamstring-supine', { module: 'floorwork', optional: true }),
+          item('hip-flexor-half-kneeling', {
+            module: 'floorwork',
+            doseOverride: { seconds: 25, sides: true, rounds: 1 },
+          }),
+          item('quad-side-lying', {
+            module: 'floorwork',
+            doseOverride: { seconds: 25, sides: true, rounds: 1 },
+          }),
+          item('figure-four-supine', {
+            module: 'floorwork',
+            doseOverride: { seconds: 25, sides: true, rounds: 1 },
+          }),
+          item('lateral-lunge-adductor', {
+            module: 'floorwork',
+            doseOverride: { seconds: 25, sides: true, rounds: 1 },
+          }),
         ],
       },
       {
         id: 'heels',
         label: 'Heels',
-        items: [item('calf-wall-gastroc', { module: 'heels', optional: true })],
+        items: [
+          item('calf-wall-gastroc', { module: 'heels', doseOverride: { seconds: 25, sides: true, rounds: 1 } }),
+          item('calf-wall-soleus', { module: 'heels', doseOverride: { seconds: 25, sides: true, rounds: 1 } }),
+          item('ankle-circles-seated', { module: 'heels' }),
+          item('hip-flexor-half-kneeling', {
+            module: 'heels',
+            doseOverride: { seconds: 25, sides: true, rounds: 1 },
+          }),
+        ],
       },
     ],
   },
   {
     id: 'gentle-back',
-    title: 'Gentle Back & Sore-Day',
-    kicker: 'Choose a mode',
-    line: 'Lower-back mobility or an easy sore-day pass. Nothing starts until you pick.',
+    title: 'Gentle Back & Sore-Day Mobility',
+    kicker: '5–10 min',
+    line: 'Choose first. Optional movements only—not a forced sequence.',
     purpose:
-      'Two calm modes: symptom-easing lower-back mobility, or a short sore-day walk with optional light holds.',
-    estimatedMinutes: [5, 12],
+      'Lower-back comfort or sore-day mobility. Do not diagnose the cause of stiffness or back pain. Do not prescribe max-range split work when recovery is inadequate.',
+    estimatedMinutes: [5, 10],
     safety:
-      'Stop if pain increases or travels farther down a leg. Urgent care for new saddle numbness, new trouble urinating, or loss of bladder or bowel control. This does not diagnose or treat injury.',
+      'Remove flexion if bending aggravates symptoms, extension if arching aggravates, rotation if twisting aggravates. Stop for sharp pain, worsening radiating pain, numbness, or tingling. Seek urgent care for new saddle numbness, bladder/bowel dysfunction, or new severe progressive leg weakness.',
     category: 'primary',
-    items: [
-      item('knee-to-chest'),
-      item('easy-walk', {
-        doseOverride: { kind: 'warmup', seconds: 300, warmup: true, sides: false, rounds: 1 },
-      }),
-    ],
+    items: [],
     modes: [
       {
         id: 'lower-back',
-        label: 'Lower-back ache',
+        label: 'Lower-back comfort',
         items: [
-          item('knee-to-chest'),
-          item('sphinx-prone'),
-          item('open-book-twist'),
-          item('cat-camel'),
-          item('back-mobility-nhs'),
+          item('easy-walk', {
+            optional: true,
+            doseOverride: { kind: 'warmup', seconds: 180, warmup: true, sides: false, rounds: 1 },
+          }),
+          item('pelvic-tilts-supine', { optional: true }),
+          item('knee-rolls-supine', { optional: true }),
+          item('knee-to-chest', {
+            optional: true,
+            doseOverride: { seconds: 8, sides: true, rounds: 2 },
+          }),
+          item('cat-camel', {
+            optional: true,
+            doseOverride: { target: '6 cycles', sides: false, rounds: 1 },
+          }),
         ],
       },
       {
         id: 'sore-day',
-        label: 'Sore or stiff today',
+        label: 'Sore-day mode',
         items: [
           item('easy-walk', {
             doseOverride: { kind: 'warmup', seconds: 300, warmup: true, sides: false, rounds: 1 },
           }),
           item('hip-flexor-half-kneeling', {
             optional: true,
-            doseOverride: { secondsMin: 15, secondsMax: 20 },
+            doseOverride: { seconds: 20, sides: true, rounds: 1 },
           }),
           item('hamstring-supine', {
             optional: true,
-            doseOverride: { secondsMin: 15, secondsMax: 20 },
+            doseOverride: { seconds: 20, sides: true, rounds: 1 },
           }),
           item('calf-wall-gastroc', {
             optional: true,
-            doseOverride: { secondsMin: 15, secondsMax: 20 },
+            doseOverride: { seconds: 20, sides: true, rounds: 1 },
           }),
           item('chest-doorway', {
             optional: true,
-            doseOverride: { secondsMin: 15, secondsMax: 20 },
+            doseOverride: { seconds: 20, sides: true, rounds: 1 },
           }),
-          item('childs-pose', { optional: true }),
         ],
       },
     ],
@@ -325,15 +355,14 @@ export const primaryRoutines: Routine[] = [
   {
     id: 'quick-stretch',
     title: 'Quick Stretch',
-    kicker: 'Every day',
-    line: 'Four short holds. One round, both sides. Warm up on your own first.',
+    kicker: '4–6 min',
+    line: 'The original four-minute everyday holds, renamed.',
     purpose:
-      'Renamed from Everyday stretch. The original Crystal four-hold guide: hip flexor, hamstring, calf, doorway chest.',
+      'Optional short maintenance. Renamed from Everyday stretch. Not a beginner reset of your current flexibility level.',
     estimatedMinutes: [4, 6],
-    safety: 'Breathe normally and keep each hold gentle. Ease out of any stretch that hurts.',
+    safety: 'Breathe normally. Keep each hold gentle. Ease out of anything that hurts.',
     category: 'optional',
     items: [
-      // Legacy guide ids g-hip, g-ham, g-calf, g-door → catalog ids
       item('hip-flexor-half-kneeling'),
       item('hamstring-supine'),
       item('calf-wall-gastroc'),

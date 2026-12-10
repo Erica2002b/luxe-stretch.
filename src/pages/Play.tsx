@@ -1,0 +1,583 @@
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { routineById } from '../data/routines'
+import {
+  buildPhases,
+  classifyPhase,
+  formatClock,
+  formatMinutes,
+  summarizeLog,
+  type Phase,
+} from '../lib/session'
+import {
+  appendHistory,
+  loadSession,
+  loadSettings,
+  saveSession,
+  type ActiveSession,
+  type PhaseLog,
+} from '../lib/storage'
+import { volumeFromLog } from '../lib/volume'
+import { recordComfortableExposure } from '../lib/progression'
+import { createVoiceListener, speak, type VoiceCommand } from '../lib/voice'
+
+type Stage = 'ready' | 'getset' | 'running' | 'paused' | 'reps' | 'done'
+
+export function Play() {
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
+  const flow = params.get('flow') ?? 'quick-stretch'
+  const modeId = params.get('mode') ?? undefined
+  const picks = useMemo(
+    () => (params.get('picks') ? params.get('picks')!.split(',').filter(Boolean) : undefined),
+    [params],
+  )
+  const routine = routineById.get(flow)
+  const settings = useMemo(() => loadSettings(), [])
+
+  const phases = useMemo(
+    () => buildPhases(flow, settings, { picks, modeId }),
+    [flow, settings, picks, modeId],
+  )
+
+  const [index, setIndex] = useState(0)
+  const [stage, setStage] = useState<Stage>('ready')
+  const [remainingMs, setRemainingMs] = useState<number | null>(null)
+  const [getSetLeft, setGetSetLeft] = useState(0)
+  const [log, setLog] = useState<PhaseLog[]>([])
+  const [helpOpen, setHelpOpen] = useState(false)
+  const [hurtsOpen, setHurtsOpen] = useState(false)
+  const [endConfirm, setEndConfirm] = useState(false)
+  const [restored, setRestored] = useState(false)
+  const [voiceStatus, setVoiceStatus] = useState('Voice off')
+  const [heard, setHeard] = useState('')
+
+  const activeMsRef = useRef(0)
+  const tickRef = useRef<number | null>(null)
+  const getSetRef = useRef<number | null>(null)
+  const finishRef = useRef<(forced?: 'completed' | 'partial' | 'skipped') => void>(() => {})
+  const phase = phases[index] as Phase | undefined
+  const nextPhase = phases[index + 1] as Phase | undefined
+
+  useEffect(() => {
+    const existing = loadSession()
+    if (existing && existing.routineId === flow && phases.length) {
+      const safeIndex = Math.min(existing.index, Math.max(0, phases.length - 1))
+      setIndex(safeIndex)
+      setLog(existing.log ?? [])
+      setRemainingMs(existing.remainingMs)
+      setStage(existing.stage === 'running' || existing.stage === 'getset' ? 'paused' : existing.stage)
+      setRestored(true)
+      activeMsRef.current = 0
+    } else if (phases[0]?.seconds != null) {
+      setRemainingMs(phases[0].seconds * 1000)
+    }
+  }, [flow, phases])
+
+  useEffect(() => {
+    if (stage === 'done' || !phase || !routine) return
+    const snapshot: ActiveSession = {
+      routineId: flow,
+      title: routine.title,
+      modeId,
+      picks,
+      index,
+      remainingMs,
+      stage: stage === 'getset' ? 'ready' : stage,
+      log,
+      updatedAt: Date.now(),
+    }
+    saveSession(snapshot)
+  }, [flow, routine, modeId, picks, index, remainingMs, stage, log, phase])
+
+  useEffect(() => {
+    if (!settings.voiceEnabled) {
+      setVoiceStatus('Voice off')
+      return
+    }
+    const listener = createVoiceListener({
+      enabled: true,
+      onStatus: setVoiceStatus,
+      onCommand: (command, transcript) => {
+        setHeard(transcript)
+        handleVoice(command)
+      },
+    })
+    return () => listener.stop()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.voiceEnabled, stage, index])
+
+  useEffect(
+    () => () => {
+      if (tickRef.current) window.clearInterval(tickRef.current)
+      if (getSetRef.current) window.clearInterval(getSetRef.current)
+    },
+    [],
+  )
+
+  function clearTickers() {
+    if (tickRef.current) {
+      window.clearInterval(tickRef.current)
+      tickRef.current = null
+    }
+    if (getSetRef.current) {
+      window.clearInterval(getSetRef.current)
+      getSetRef.current = null
+    }
+  }
+
+  function beginHold() {
+    if (!phase || phase.seconds == null) return
+    clearTickers()
+    const budget = remainingMs ?? phase.seconds * 1000
+    setRemainingMs(budget)
+    setStage('running')
+    speak(`${phase.moveName}. ${phase.label}.`, settings.voiceEnabled)
+    tickRef.current = window.setInterval(() => {
+      activeMsRef.current += 250
+      setRemainingMs((prev) => {
+        const next = Math.max(0, (prev ?? budget) - 250)
+        if (next <= 0) {
+          window.clearInterval(tickRef.current!)
+          tickRef.current = null
+          window.setTimeout(() => finishRef.current('completed'), 0)
+        }
+        return next
+      })
+    }, 250)
+  }
+
+  function startPhase() {
+    if (!phase) return
+    setHelpOpen(false)
+    setHurtsOpen(false)
+    setEndConfirm(false)
+    setRestored(false)
+    activeMsRef.current = 0
+
+    if (phase.kind === 'reps') {
+      setStage('reps')
+      speak(`${phase.moveName}. ${phase.target}. Confirm when done.`, settings.voiceEnabled)
+      return
+    }
+
+    if (settings.getSet > 0) {
+      clearTickers()
+      setStage('getset')
+      setGetSetLeft(settings.getSet)
+      speak(`Get set. ${settings.getSet}.`, settings.voiceEnabled)
+      let left = settings.getSet
+      getSetRef.current = window.setInterval(() => {
+        left -= 1
+        setGetSetLeft(left)
+        if (left <= 0) {
+          window.clearInterval(getSetRef.current!)
+          getSetRef.current = null
+          beginHold()
+        }
+      }, 1000)
+      return
+    }
+    beginHold()
+  }
+
+  function pause() {
+    clearTickers()
+    setStage('paused')
+    speak('Paused.', settings.voiceEnabled)
+  }
+
+  function resume() {
+    if (!phase || phase.kind === 'reps') return
+    beginHold()
+  }
+
+  function finishCurrent(forced?: 'completed' | 'partial' | 'skipped') {
+    clearTickers()
+    if (!phase) return
+    const budgetMs = phase.seconds != null ? phase.seconds * 1000 : null
+    const status = forced ?? classifyPhase(activeMsRef.current, budgetMs)
+    const entry: PhaseLog = {
+      moveId: phase.moveId,
+      moveName: phase.moveName,
+      label: phase.label,
+      side: phase.side,
+      status,
+      activeMs: activeMsRef.current,
+      budgetMs,
+      primaryTarget: phase.primaryTarget,
+    }
+    const nextLog = [...log, entry]
+    setLog(nextLog)
+    if (status === 'completed' || status === 'partial') {
+      recordComfortableExposure(phase.moveId, phase.side, phase.seconds ?? undefined)
+    }
+    activeMsRef.current = 0
+
+    if (index + 1 >= phases.length) {
+      completeSession(nextLog)
+      return
+    }
+    const upcoming = phases[index + 1]
+    setIndex(index + 1)
+    setStage('ready')
+    setRemainingMs(upcoming.seconds != null ? upcoming.seconds * 1000 : null)
+    speak(`Next. ${upcoming.moveName}.`, settings.voiceEnabled)
+  }
+
+  finishRef.current = finishCurrent
+
+  function skip() {
+    clearTickers()
+    if (!phase) return
+    const budgetMs = phase.seconds != null ? phase.seconds * 1000 : null
+    let status = classifyPhase(activeMsRef.current, budgetMs)
+    if (activeMsRef.current < 400) status = 'skipped'
+    else if (status === 'completed') status = 'partial'
+    const entry: PhaseLog = {
+      moveId: phase.moveId,
+      moveName: phase.moveName,
+      label: phase.label,
+      side: phase.side,
+      status,
+      activeMs: activeMsRef.current,
+      budgetMs,
+      primaryTarget: phase.primaryTarget,
+    }
+    const nextLog = [...log, entry]
+    setLog(nextLog)
+    activeMsRef.current = 0
+    if (index + 1 >= phases.length) {
+      completeSession(nextLog)
+      return
+    }
+    const upcoming = phases[index + 1]
+    setIndex(index + 1)
+    setStage('ready')
+    setRemainingMs(upcoming.seconds != null ? upcoming.seconds * 1000 : null)
+  }
+
+  function back() {
+    clearTickers()
+    if (index === 0) {
+      setStage('ready')
+      activeMsRef.current = 0
+      if (phase?.seconds != null) setRemainingMs(phase.seconds * 1000)
+      return
+    }
+    setLog((prev) => prev.slice(0, Math.max(0, index - 1)))
+    const prevPhase = phases[index - 1]
+    setIndex(index - 1)
+    setStage('ready')
+    setRemainingMs(prevPhase.seconds != null ? prevPhase.seconds * 1000 : null)
+    activeMsRef.current = 0
+  }
+
+  function adjust(deltaSec: number) {
+    if (!phase || phase.seconds == null) return
+    setRemainingMs((prev) => Math.max(5000, (prev ?? phase.seconds! * 1000) + deltaSec * 1000))
+  }
+
+  function completeSession(finalLog: PhaseLog[]) {
+    clearTickers()
+    const summary = summarizeLog(finalLog)
+    appendHistory({
+      id: `${flow}-${Date.now()}`,
+      at: Date.now(),
+      routineId: flow,
+      title: routine?.title ?? flow,
+      completed: summary.completed,
+      partial: summary.partial,
+      skipped: summary.skipped,
+      activeMs: summary.activeMs,
+      volumeByTarget: volumeFromLog(finalLog),
+    })
+    saveSession(null)
+    setLog(finalLog)
+    setStage('done')
+    speak('Session saved.', settings.voiceEnabled)
+  }
+
+  function endNow() {
+    clearTickers()
+    if (phase && stage !== 'done') {
+      const budgetMs = phase.seconds != null ? phase.seconds * 1000 : null
+      const status = classifyPhase(activeMsRef.current, budgetMs)
+      completeSession([
+        ...log,
+        {
+          moveId: phase.moveId,
+          moveName: phase.moveName,
+          label: phase.label,
+          side: phase.side,
+          status,
+          activeMs: activeMsRef.current,
+          budgetMs,
+          primaryTarget: phase.primaryTarget,
+        },
+      ])
+      return
+    }
+    completeSession(log)
+  }
+
+  function handleVoice(command: VoiceCommand) {
+    if (command === 'start' && (stage === 'ready' || stage === 'paused')) {
+      if (stage === 'paused') resume()
+      else startPhase()
+    } else if (command === 'pause' && (stage === 'running' || stage === 'getset')) pause()
+    else if (command === 'resume' && stage === 'paused') resume()
+    else if (command === 'next') {
+      if (stage === 'reps') finishCurrent('completed')
+      else if (stage === 'running' || stage === 'paused') finishCurrent()
+      else finishCurrent('skipped')
+    } else if (command === 'back') back()
+    else if (command === 'skip') skip()
+    else if (command === 'repeat') {
+      activeMsRef.current = 0
+      if (phase?.seconds != null) setRemainingMs(phase.seconds * 1000)
+      setStage('ready')
+    } else if (command === 'help') setHelpOpen(true)
+    else if (command === 'end') setEndConfirm(true)
+  }
+
+  if (!routine) {
+    return (
+      <main className="app-shell">
+        <p>Unknown routine.</p>
+        <Link to="/">Home</Link>
+      </main>
+    )
+  }
+
+  if (!phases.length) {
+    return (
+      <main className="app-shell">
+        <p>No movements selected.</p>
+        <Link to={`/setup?kind=${flow}`}>Back to setup</Link>
+      </main>
+    )
+  }
+
+  if (stage === 'done') {
+    const summary = summarizeLog(log)
+    return (
+      <main className="app-shell">
+        <p className="muted" style={{ margin: 0 }}>
+          {routine.title}
+        </p>
+        <h1 className="font-display" style={{ margin: 0, fontSize: '2.5rem', lineHeight: 1 }}>
+          Done for now
+        </h1>
+        <div className="stat-grid">
+          <div className="stat">
+            <strong>{summary.completed}</strong>
+            <span className="muted">Done</span>
+          </div>
+          <div className="stat">
+            <strong>{summary.partial}</strong>
+            <span className="muted">Partial</span>
+          </div>
+          <div className="stat">
+            <strong>{summary.skipped}</strong>
+            <span className="muted">Skipped</span>
+          </div>
+        </div>
+        <p style={{ margin: 0 }}>Active time {formatMinutes(summary.activeMs)}. Saved on this device.</p>
+        <p className="muted" style={{ margin: 0 }}>
+          Skips keep honest history. Nothing here promises flexibility deadlines or pain relief.
+        </p>
+        <button type="button" className="btn btn-primary" style={{ width: '100%' }} onClick={() => navigate('/')}>
+          Home
+        </button>
+        <Link to="/history" className="muted">
+          View history
+        </Link>
+      </main>
+    )
+  }
+
+  if (!phase) return null
+
+  return (
+    <main className="app-shell">
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem' }}>
+        <p className="muted" style={{ margin: 0, fontSize: '0.92rem' }}>
+          {routine.title} · {phase.section}
+        </p>
+        <p className="muted" style={{ margin: 0, fontSize: '0.92rem' }}>
+          {index + 1}/{phases.length}
+        </p>
+      </div>
+
+      <h1 className="font-display" style={{ margin: 0, fontSize: 'clamp(1.55rem, 5.5vw, 2.15rem)', lineHeight: 1.05 }}>
+        {phase.moveName}
+      </h1>
+      <p style={{ margin: 0, fontWeight: 700 }}>{phase.label}</p>
+
+      {restored ? <p className="pill">Restored · paused with time remaining</p> : null}
+
+      <div className="pose-frame">
+        <img src={phase.photo} alt="" />
+        {phase.watch ? (
+          <a className="watch" href={phase.watch} target="_blank" rel="noreferrer">
+            ▶ {phase.watchLabel}
+          </a>
+        ) : null}
+      </div>
+
+      <p style={{ margin: 0 }}>
+        {phase.cue} {phase.avoid}
+      </p>
+      <p className="muted" style={{ margin: 0, fontSize: '0.92rem' }}>
+        Expect: {phase.expectedFeel}
+      </p>
+
+      <div style={{ display: 'flex', alignItems: 'end', gap: '0.75rem', flexWrap: 'wrap' }}>
+        <div className="timer">
+          {stage === 'getset'
+            ? getSetLeft
+            : phase.kind === 'reps'
+              ? phase.target
+              : formatClock(remainingMs ?? (phase.seconds ?? 0) * 1000)}
+        </div>
+        <span className="muted" style={{ paddingBottom: '0.45rem' }}>
+          {stage === 'getset' ? 'Get set' : phase.kind === 'reps' ? 'Reps' : 'Hold'}
+        </span>
+      </div>
+
+      <div className="row">
+        {phase.kind !== 'reps' ? (
+          <>
+            <button type="button" className="btn btn-ghost" onClick={() => adjust(-10)} disabled={stage === 'getset'}>
+              −10s
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => adjust(10)} disabled={stage === 'getset'}>
+              +10s
+            </button>
+          </>
+        ) : null}
+        <button type="button" className="btn btn-ghost" onClick={back}>
+          Back
+        </button>
+        <button type="button" className="btn btn-ghost" onClick={skip}>
+          Skip
+        </button>
+      </div>
+
+      <div className="grid-2">
+        {stage === 'ready' || stage === 'paused' ? (
+          <button type="button" className="btn btn-primary" style={{ minHeight: '3.3rem' }} onClick={stage === 'paused' ? resume : startPhase}>
+            {stage === 'paused' ? 'Resume' : 'Start'}
+          </button>
+        ) : stage === 'running' || stage === 'getset' ? (
+          <button type="button" className="btn btn-primary" style={{ minHeight: '3.3rem' }} onClick={pause} disabled={stage === 'getset'}>
+            Pause
+          </button>
+        ) : (
+          <button type="button" className="btn btn-primary" style={{ minHeight: '3.3rem' }} onClick={() => finishCurrent('completed')}>
+            Done
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn btn-secondary"
+          style={{ minHeight: '3.3rem' }}
+          onClick={() => {
+            if (stage === 'reps') finishCurrent('completed')
+            else if (stage === 'running' || stage === 'paused') finishCurrent()
+            else finishCurrent('skipped')
+          }}
+        >
+          {phase.kind === 'reps' && stage === 'reps' ? 'Done' : 'Next'}
+        </button>
+      </div>
+
+      {nextPhase ? (
+        <p className="muted" style={{ margin: 0, fontSize: '0.92rem' }}>
+          Next: {nextPhase.moveName} · {nextPhase.label}
+        </p>
+      ) : (
+        <p className="muted" style={{ margin: 0, fontSize: '0.92rem' }}>
+          Last movement in this session.
+        </p>
+      )}
+
+      <div className="row">
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={() => {
+            if (!hurtsOpen && (stage === 'running' || stage === 'getset')) pause()
+            setHurtsOpen((v) => !v)
+            setHelpOpen(false)
+          }}
+        >
+          Hurts
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={() => {
+            setHelpOpen((v) => !v)
+            setHurtsOpen(false)
+          }}
+        >
+          Help
+        </button>
+        <button type="button" className="btn btn-ghost" onClick={() => setEndConfirm(true)}>
+          End
+        </button>
+      </div>
+
+      <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>
+        {voiceStatus}
+        {heard ? ` · Heard: ${heard}` : ''}
+      </p>
+
+      {helpOpen ? (
+        <div className="help-panel">
+          <p style={{ margin: 0 }}>{phase.help}</p>
+          <p className="muted" style={{ margin: '0.6rem 0 0' }}>
+            Ease out if it hurts. Stretching should produce tolerable muscular tension, not sharp pain.
+          </p>
+        </div>
+      ) : null}
+
+      {hurtsOpen ? (
+        <div className="hurts-panel">
+          <p style={{ margin: 0, fontWeight: 700 }}>Paused so you can ease out.</p>
+          <p className="muted" style={{ margin: '0.45rem 0 0' }}>
+            Skip this move, or end the session. Sharp pain or nerve-like symptoms should stop progression for that exercise.
+          </p>
+          <div className="row" style={{ marginTop: '0.7rem' }}>
+            <button type="button" className="btn btn-secondary" onClick={skip}>
+              Skip this move
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={endNow}>
+              End session
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {endConfirm ? (
+        <div className="help-panel">
+          <p style={{ margin: 0, fontWeight: 700 }}>End this session?</p>
+          <div className="row" style={{ marginTop: '0.7rem' }}>
+            <button type="button" className="btn btn-primary" onClick={endNow}>
+              End and save
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => setEndConfirm(false)}>
+              Keep going
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      <Link to="/" className="muted" style={{ fontSize: '0.92rem' }}>
+        Leave for later
+      </Link>
+    </main>
+  )
+}
