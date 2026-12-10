@@ -1,11 +1,23 @@
 import type { Routine, RoutineItem } from '../types'
+import { positionRank } from '../positions'
 
 const item = (
   exerciseId: string,
   extras: Omit<RoutineItem, 'exerciseId'> = {},
 ): RoutineItem => ({ exerciseId, ...extras })
 
-const beforePole: RoutineItem[] = [
+/** Keep listed order, but guarantee standing → kneeling → seated → side → back → stomach. */
+function flow(...entries: RoutineItem[]): RoutineItem[] {
+  return entries
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) => {
+      const rank = positionRank(a.entry.exerciseId) - positionRank(b.entry.exerciseId)
+      return rank !== 0 ? rank : a.index - b.index
+    })
+    .map((row) => row.entry)
+}
+
+const beforePole = flow(
   item('pre-walk', {
     doseOverride: { kind: 'warmup', seconds: 300, warmup: true, sides: false, rounds: 1 },
   }),
@@ -16,31 +28,31 @@ const beforePole: RoutineItem[] = [
   item('forearm-rotations'),
   item('leg-swings-sagittal', { doseOverride: { target: '8 swings', sides: true, rounds: 1 } }),
   item('movement-rehearsal'),
-]
+)
 
-const beforeFloorwork: RoutineItem[] = [
+const beforeFloorwork = flow(
   item('pre-walk', {
     doseOverride: { kind: 'warmup', seconds: 300, warmup: true, sides: false, rounds: 1 },
   }),
-  item('cat-camel', { doseOverride: { target: '6 controlled cycles', sides: false, rounds: 1 } }),
-  item('open-book-twist', { doseOverride: { target: '5 opens', sides: true, rounds: 1 } }),
   item('wrist-range-bends'),
   item('leg-swings-sagittal', { doseOverride: { target: '8 swings', sides: true, rounds: 1 } }),
+  item('cat-camel', { doseOverride: { target: '6 controlled cycles', sides: false, rounds: 1 } }),
   item('rock-back-adductor'),
+  item('open-book-twist', { doseOverride: { target: '5 opens', sides: true, rounds: 1 } }),
   item('movement-rehearsal'),
-]
+)
 
-const beforeHeels: RoutineItem[] = [
+const beforeHeels = flow(
   item('pre-walk', {
     doseOverride: { kind: 'warmup', seconds: 300, warmup: true, sides: false, rounds: 1 },
   }),
-  item('ankle-circles-seated'),
   item('ankle-knee-to-wall', { doseOverride: { target: '8 glides', sides: true, rounds: 1 } }),
   item('leg-swings-sagittal', { doseOverride: { target: '8 swings', sides: true, rounds: 1 } }),
   item('leg-swings-lateral', { doseOverride: { target: '8 swings', sides: true, rounds: 1 } }),
   item('foot-articulation'),
+  item('ankle-circles-seated'),
   item('movement-rehearsal'),
-]
+)
 
 function unionItems(...lists: RoutineItem[][]): RoutineItem[] {
   const seen = new Set<string>()
@@ -52,7 +64,7 @@ function unionItems(...lists: RoutineItem[][]): RoutineItem[] {
       out.push(entry)
     }
   }
-  return out
+  return flow(...out)
 }
 
 export const primaryRoutines: Routine[] = [
@@ -60,33 +72,38 @@ export const primaryRoutines: Routine[] = [
     id: 'daily-full-body',
     title: 'Daily Full-Body Flexibility',
     kicker: '15–20 min',
-    line: 'Broad mobility that supports focused split work without replacing it.',
+    line: 'Standing first, then knees, seat, side, and back — no hop-ups mid-flow.',
     purpose:
-      'Maintain general mobility while supporting gradual improvement. On focused flexibility days, skip overlapping static stretches or swap them for gentle mobility.',
+      'Maintain general mobility while supporting gradual improvement. Ordered so you finish standing work before you get on the floor.',
     estimatedMinutes: [15, 20],
     safety:
       'Warm first. Stretch to tolerable muscular tension, not sharp pain. Passive flexibility and active control are different abilities.',
     category: 'primary',
-    items: [
-      item('cat-camel'),
-      item('open-book-twist', { doseOverride: { target: '6 repetitions', sides: true, rounds: 1 } }),
+    items: flow(
+      // Standing
       item('wrist-range-bends'),
       item('cross-body-shoulder', { doseOverride: { seconds: 30, sides: true, rounds: 1 } }),
       item('chest-doorway', { doseOverride: { seconds: 30, sides: true, rounds: 1 } }),
+      item('calf-wall-gastroc'),
+      item('calf-wall-soleus'),
+      // Kneeling
+      item('cat-camel'),
       item('lat-kneeling-supported'),
-      item('upper-trapezius-seated', { optional: true }),
       item('hip-flexor-half-kneeling', { doseOverride: { seconds: 30, sides: true, rounds: 1 } }),
-      item('quad-side-lying'),
-      item('figure-four-supine'),
-      item('hamstring-supine', { doseOverride: { seconds: 30, sides: true, rounds: 1 } }),
+      // Seated
+      item('upper-trapezius-seated', { optional: true }),
       item('butterfly-seated', { doseOverride: { seconds: 30, sides: false, rounds: 1 } }),
       item('seated-straddle', {
         doseOverride: { seconds: 30, sides: false, rounds: 1, kind: 'hold' },
       }),
-      item('calf-wall-gastroc'),
-      item('calf-wall-soleus'),
       item('ankle-circles-seated'),
-    ],
+      // Side-lying
+      item('open-book-twist', { doseOverride: { target: '6 repetitions', sides: true, rounds: 1 } }),
+      item('quad-side-lying'),
+      // Supine
+      item('figure-four-supine'),
+      item('hamstring-supine', { doseOverride: { seconds: 30, sides: true, rounds: 1 } }),
+    ),
   },
   {
     id: 'front-split',
@@ -94,25 +111,25 @@ export const primaryRoutines: Routine[] = [
     kicker: '20–25 min',
     line: 'Right and left front splits with independent side tracking.',
     purpose:
-      'Improve front-leg hamstring flexibility, rear-leg hip extension, and controlled split positioning. Main progressions: hip flexor, half split, supported front split.',
+      'Improve front-leg hamstring flexibility, rear-leg hip extension, and controlled split positioning. Standing prep, then floor support, then kneeling split work so you stay down.',
     estimatedMinutes: [20, 25],
     safety:
       'Keep the pelvis oriented forward. Avoid twisting to fake a flatter split, knee hyperextension, or bouncing. Enter and exit slowly. Never force oversplits or partner pressure.',
     category: 'primary',
-    items: [
+    items: flow(
       item('easy-walk', {
         optional: true,
         doseOverride: { kind: 'warmup', seconds: 300, warmup: true, sides: false, rounds: 1 },
       }),
       item('leg-swings-sagittal', { doseOverride: { target: '10 swings', sides: true, rounds: 1 } }),
-      item('hip-flexor-half-kneeling', {
-        doseOverride: { rounds: 2, secondsMin: 30, secondsMax: 45, sides: true },
-      }),
       item('quad-side-lying', {
         doseOverride: { rounds: 1, secondsMin: 30, secondsMax: 45, sides: true },
       }),
       item('hamstring-supine', {
         doseOverride: { rounds: 1, secondsMin: 30, secondsMax: 45, sides: true },
+      }),
+      item('hip-flexor-half-kneeling', {
+        doseOverride: { rounds: 2, secondsMin: 30, secondsMax: 45, sides: true },
       }),
       item('half-split-supported', {
         doseOverride: { rounds: 2, secondsMin: 30, secondsMax: 45, sides: true },
@@ -120,7 +137,7 @@ export const primaryRoutines: Routine[] = [
       item('front-split-supported', {
         doseOverride: { rounds: 2, secondsMin: 20, secondsMax: 40, sides: true },
       }),
-    ],
+    ),
   },
   {
     id: 'middle-split',
@@ -128,28 +145,28 @@ export const primaryRoutines: Routine[] = [
     kicker: '15–25 min',
     line: 'Supported hip abduction and adductor flexibility.',
     purpose:
-      'Improve hip abduction and adductor flexibility in a supported middle-split position. Hip anatomy varies—do not assume a flat split is available for every body.',
+      'Improve hip abduction and adductor flexibility in a supported middle-split position. Standing prep, then knees, then the middle-split seat.',
     estimatedMinutes: [15, 25],
     safety:
       'Stop for sharp groin pain, deep hip pinching, knee pain, or instability. Pad the knees in frog. Match the forward-facing knee/toe middle-split variation with torso inclined and hands supporting.',
     category: 'primary',
-    items: [
+    items: flow(
       item('easy-walk', {
         optional: true,
         doseOverride: { kind: 'warmup', seconds: 300, warmup: true, sides: false, rounds: 1 },
       }),
       item('leg-swings-lateral'),
-      item('rock-back-adductor'),
       item('lateral-lunge-adductor', {
         doseOverride: { rounds: 2, secondsMin: 30, secondsMax: 45, sides: true },
       }),
+      item('rock-back-adductor'),
       item('frog-adductor', {
         doseOverride: { rounds: 2, secondsMin: 30, secondsMax: 45, sides: false },
       }),
       item('middle-split-supported', {
         doseOverride: { rounds: 2, secondsMin: 20, secondsMax: 40, sides: false },
       }),
-    ],
+    ),
   },
   {
     id: 'straddle-pancake',
@@ -157,22 +174,22 @@ export const primaryRoutines: Routine[] = [
     kicker: '15–20 min',
     line: 'Separate goal from middle splits: width then hinge depth.',
     purpose:
-      'Improve seated straddle width and forward hip-hinge depth. Do not widen the straddle and deepen the fold at the same time.',
+      'Improve seated straddle width and forward hip-hinge depth. Floor prep first, then stay seated for straddle and pancake.',
     estimatedMinutes: [15, 20],
     safety:
       'Keep both sitting bones supported. Use a cushion under the pelvis if needed. Avoid forcing the chest down by rounding the low back.',
     category: 'primary',
-    items: [
+    items: flow(
       item('easy-walk', {
         optional: true,
         doseOverride: { kind: 'warmup', seconds: 300, warmup: true, sides: false, rounds: 1 },
       }),
       item('rock-back-adductor'),
-      item('butterfly-seated', {
-        doseOverride: { rounds: 1, secondsMin: 30, secondsMax: 45, sides: false },
-      }),
       item('hamstring-supine', {
         doseOverride: { rounds: 1, secondsMin: 30, secondsMax: 45, sides: true },
+      }),
+      item('butterfly-seated', {
+        doseOverride: { rounds: 1, secondsMin: 30, secondsMax: 45, sides: false },
       }),
       item('seated-straddle', {
         doseOverride: { rounds: 2, seconds: 30, sides: false },
@@ -180,7 +197,7 @@ export const primaryRoutines: Routine[] = [
       item('pancake-straddle', {
         doseOverride: { rounds: 2, secondsMin: 30, secondsMax: 45, sides: false },
       }),
-    ],
+    ),
   },
   {
     id: 'pole-shoulder',
@@ -188,17 +205,15 @@ export const primaryRoutines: Routine[] = [
     kicker: '10–15 min',
     line: 'Overhead, thoracic rotation, chest, lats, and forearms.',
     purpose:
-      'Support comfortable overhead positioning, shoulder mobility, thoracic rotation, and forearm flexibility for pole.',
+      'Support comfortable overhead positioning, shoulder mobility, thoracic rotation, and forearm flexibility for pole. Standing openers first, then kneeling lat, then side-lying rotation.',
     estimatedMinutes: [10, 15],
     safety:
       'Avoid excessive pressure, shoulder joint pinching, and passive hanging from the pole. Keep wrist flexor and extensor stretches correctly distinguished.',
     category: 'primary',
-    items: [
+    items: flow(
       item('overhead-arm-sweeps'),
-      item('open-book-twist', { doseOverride: { target: '6 per side', sides: true, rounds: 1 } }),
       item('cross-body-shoulder', { doseOverride: { rounds: 2, seconds: 30, sides: true } }),
       item('chest-doorway', { doseOverride: { rounds: 2, seconds: 30, sides: true } }),
-      item('lat-kneeling-supported'),
       item('triceps-overhead', { doseOverride: { seconds: 30, sides: true, rounds: 1 } }),
       item('wrist-flexor', {
         doseOverride: { secondsMin: 20, secondsMax: 30, sides: true, rounds: 1 },
@@ -206,7 +221,9 @@ export const primaryRoutines: Routine[] = [
       item('wrist-extensor', {
         doseOverride: { secondsMin: 20, secondsMax: 30, sides: true, rounds: 1 },
       }),
-    ],
+      item('lat-kneeling-supported'),
+      item('open-book-twist', { doseOverride: { target: '6 per side', sides: true, rounds: 1 } }),
+    ),
   },
   {
     id: 'before-pole',
@@ -245,7 +262,7 @@ export const primaryRoutines: Routine[] = [
       {
         id: 'grip',
         label: 'Pole & grip work',
-        items: [
+        items: flow(
           item('wrist-flexor', { module: 'grip', doseOverride: { seconds: 25, sides: true, rounds: 1 } }),
           item('wrist-extensor', { module: 'grip', doseOverride: { seconds: 25, sides: true, rounds: 1 } }),
           item('chest-doorway', { module: 'grip', doseOverride: { seconds: 25, sides: true, rounds: 1 } }),
@@ -253,12 +270,16 @@ export const primaryRoutines: Routine[] = [
             module: 'grip',
             doseOverride: { seconds: 25, sides: false, rounds: 1 },
           }),
-        ],
+        ),
       },
       {
         id: 'floorwork',
         label: 'Floorwork',
-        items: [
+        items: flow(
+          item('lateral-lunge-adductor', {
+            module: 'floorwork',
+            doseOverride: { seconds: 25, sides: true, rounds: 1 },
+          }),
           item('hip-flexor-half-kneeling', {
             module: 'floorwork',
             doseOverride: { seconds: 25, sides: true, rounds: 1 },
@@ -271,24 +292,20 @@ export const primaryRoutines: Routine[] = [
             module: 'floorwork',
             doseOverride: { seconds: 25, sides: true, rounds: 1 },
           }),
-          item('lateral-lunge-adductor', {
-            module: 'floorwork',
-            doseOverride: { seconds: 25, sides: true, rounds: 1 },
-          }),
-        ],
+        ),
       },
       {
         id: 'heels',
         label: 'Heels',
-        items: [
+        items: flow(
           item('calf-wall-gastroc', { module: 'heels', doseOverride: { seconds: 25, sides: true, rounds: 1 } }),
           item('calf-wall-soleus', { module: 'heels', doseOverride: { seconds: 25, sides: true, rounds: 1 } }),
-          item('ankle-circles-seated', { module: 'heels' }),
           item('hip-flexor-half-kneeling', {
             module: 'heels',
             doseOverride: { seconds: 25, sides: true, rounds: 1 },
           }),
-        ],
+          item('ankle-circles-seated', { module: 'heels' }),
+        ),
       },
     ],
   },
@@ -308,10 +325,14 @@ export const primaryRoutines: Routine[] = [
       {
         id: 'lower-back',
         label: 'Lower-back comfort',
-        items: [
+        items: flow(
           item('easy-walk', {
             optional: true,
             doseOverride: { kind: 'warmup', seconds: 180, warmup: true, sides: false, rounds: 1 },
+          }),
+          item('cat-camel', {
+            optional: true,
+            doseOverride: { target: '6 cycles', sides: false, rounds: 1 },
           }),
           item('pelvic-tilts-supine', { optional: true }),
           item('knee-rolls-supine', { optional: true }),
@@ -319,18 +340,22 @@ export const primaryRoutines: Routine[] = [
             optional: true,
             doseOverride: { seconds: 8, sides: true, rounds: 2 },
           }),
-          item('cat-camel', {
-            optional: true,
-            doseOverride: { target: '6 cycles', sides: false, rounds: 1 },
-          }),
-        ],
+        ),
       },
       {
         id: 'sore-day',
         label: 'Sore-day mode',
-        items: [
+        items: flow(
           item('easy-walk', {
             doseOverride: { kind: 'warmup', seconds: 300, warmup: true, sides: false, rounds: 1 },
+          }),
+          item('chest-doorway', {
+            optional: true,
+            doseOverride: { seconds: 20, sides: true, rounds: 1 },
+          }),
+          item('calf-wall-gastroc', {
+            optional: true,
+            doseOverride: { seconds: 20, sides: true, rounds: 1 },
           }),
           item('hip-flexor-half-kneeling', {
             optional: true,
@@ -340,15 +365,7 @@ export const primaryRoutines: Routine[] = [
             optional: true,
             doseOverride: { seconds: 20, sides: true, rounds: 1 },
           }),
-          item('calf-wall-gastroc', {
-            optional: true,
-            doseOverride: { seconds: 20, sides: true, rounds: 1 },
-          }),
-          item('chest-doorway', {
-            optional: true,
-            doseOverride: { seconds: 20, sides: true, rounds: 1 },
-          }),
-        ],
+        ),
       },
     ],
   },
@@ -356,17 +373,17 @@ export const primaryRoutines: Routine[] = [
     id: 'quick-stretch',
     title: 'Quick Stretch',
     kicker: '4–6 min',
-    line: 'The original four-minute everyday holds, renamed.',
+    line: 'Standing openers, then kneeling, then back — stay down once you sit.',
     purpose:
-      'Optional short maintenance. Renamed from Everyday stretch. Not a beginner reset of your current flexibility level.',
+      'Optional short maintenance. Renamed from Everyday stretch. Ordered to avoid standing back up mid-routine.',
     estimatedMinutes: [4, 6],
     safety: 'Breathe normally. Keep each hold gentle. Ease out of anything that hurts.',
     category: 'optional',
-    items: [
+    items: flow(
+      item('chest-doorway'),
+      item('calf-wall-gastroc'),
       item('hip-flexor-half-kneeling'),
       item('hamstring-supine'),
-      item('calf-wall-gastroc'),
-      item('chest-doorway'),
-    ],
+    ),
   },
 ]

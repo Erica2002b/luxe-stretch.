@@ -1,4 +1,5 @@
 import { exerciseById } from '../data/exercises/catalog'
+import { BODY_POSITION_LABEL, positionForExercise, positionRank } from '../data/positions'
 import { routineById } from '../data/routines'
 import type { ExerciseDose, SideKey } from '../data/types'
 import type { PhaseLog, PhaseLogStatus, Settings } from './storage'
@@ -59,7 +60,15 @@ export function buildPhases(
   const pickSet = options.picks?.length ? new Set(options.picks) : null
   const phases: Phase[] = []
 
-  for (const item of items) {
+  const orderedItems = items
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) => {
+      const rank = positionRank(a.entry.exerciseId) - positionRank(b.entry.exerciseId)
+      return rank !== 0 ? rank : a.index - b.index
+    })
+    .map((row) => row.entry)
+
+  for (const item of orderedItems) {
     if (pickSet) {
       if (!pickSet.has(item.exerciseId)) {
         // Optional daily extras (e.g. upper trap) stay out unless picked.
@@ -81,6 +90,7 @@ export function buildPhases(
         : ['right', 'left']
       : ['both']
     const rounds = Math.max(1, dose.rounds)
+    const section = BODY_POSITION_LABEL[positionForExercise(exercise.id)]
 
     for (const side of sideOrder) {
       for (let round = 0; round < rounds; round += 1) {
@@ -100,7 +110,7 @@ export function buildPhases(
           id: `${exercise.id}-${side}-${round}-${phases.length}`,
           moveId: exercise.id,
           moveName: exercise.name,
-          section: exercise.movementType,
+          section,
           label,
           side,
           kind: dose.kind === 'warmup' ? 'warmup' : dose.kind,

@@ -54,7 +54,7 @@ export function Home() {
 
       <p style={{ margin: 0 }}>
         Structured stretch and mobility for the flexibility you already have — not another beginner reset.
-        Passive range and active control are different abilities; conditioning stays separate.
+        Routines stay standing first, then knees, seat, side, and back so you are not hopping up and down.
       </p>
 
       {backupNudge ? (
