@@ -1,4 +1,5 @@
 import type { ExerciseDose, ExerciseRecord, MuscleGroup, MovementType, TutorialMedia, VerificationStatus, ImageVerification } from '../types'
+import { tutorialById } from '../tutorials/registry'
 
 export const verificationDate = '2026-12-10' as const
 
@@ -32,6 +33,12 @@ type Draft = {
 }
 
 function ex(d: Draft): ExerciseRecord {
+  const tutorial = tutorialById.get(d.id)
+  const hasTutorialVideo =
+    tutorial &&
+    tutorial.playbackType !== 'none' &&
+    Boolean(tutorial.tutorialUrl)
+
   return {
     id: d.id,
     name: d.name,
@@ -43,23 +50,48 @@ function ex(d: Draft): ExerciseRecord {
     setup: d.setup,
     movement: d.movement,
     expectedFeel: d.expectedFeel,
-    alignmentCues: d.alignmentCues,
-    commonMistakes: d.commonMistakes,
+    alignmentCues: tutorial?.formCues?.length ? tutorial.formCues : d.alignmentCues,
+    commonMistakes: tutorial?.commonMistakes?.length ? tutorial.commonMistakes : d.commonMistakes,
     safety: d.safety,
     regression: d.regression,
     progression: d.progression,
     dose: d.dose,
-    tutorialProvider: d.tutorialProvider,
-    tutorialUrl: d.tutorialUrl,
+    tutorialProvider: hasTutorialVideo ? tutorial.videoProvider : d.tutorialProvider,
+    tutorialUrl: hasTutorialVideo ? tutorial.tutorialUrl : tutorial?.playbackType === 'none' ? '' : d.tutorialUrl,
     tutorialSection: d.tutorialSection,
-    tutorialMedia: d.tutorialMedia,
-    verificationStatus: d.verificationStatus,
+    tutorialMedia: hasTutorialVideo
+      ? tutorial.playbackType === 'youtube-embed' || tutorial.playbackType === 'external-page'
+        ? 'video'
+        : d.tutorialMedia
+      : tutorial?.playbackType === 'none'
+        ? 'none'
+        : d.tutorialMedia,
+    verificationStatus: hasTutorialVideo
+      ? tutorial.formVerificationStatus === 'video_visually_verified'
+        ? 'video_visually_verified'
+        : tutorial.formVerificationStatus === 'pending_visual'
+          ? 'pending_verification'
+          : 'form_instructions_checked'
+      : tutorial?.playbackType === 'none'
+        ? 'unavailable'
+        : d.verificationStatus,
     verificationDate,
-    verificationNotes: d.verificationNotes,
+    verificationNotes: hasTutorialVideo
+      ? [
+          tutorial.notes,
+          tutorial.candidateFailed ? `Failed candidate: ${tutorial.candidateFailed}` : '',
+          `Free access: ${tutorial.freeAccessStatus}. Form: ${tutorial.formVerificationStatus}.`,
+          tutorial.startSeconds > 0 ? `Starts at ${tutorial.startSeconds}s.` : '',
+        ]
+          .filter(Boolean)
+          .join(' ')
+      : tutorial?.playbackType === 'none'
+        ? tutorial.notes ?? 'No free playable tutorial confirmed yet.'
+        : d.verificationNotes,
     photo: d.photo,
     imageVerification: d.imageVerification,
     imageNotes: d.imageNotes,
-    watchLabel: d.watchLabel,
+    watchLabel: hasTutorialVideo ? 'Watch Form Tutorial' : tutorial?.playbackType === 'none' ? 'Tutorial pending' : d.watchLabel,
   }
 }
 
@@ -110,15 +142,15 @@ export const exerciseCatalog: ExerciseRecord[] = [
     regression: 'Keep the shift smaller or elevate the hands on blocks.',
     progression: 'Slide the front foot farther forward or add a gentle posterior pelvic tuck.',
     dose: hold(30, true),
-    tutorialProvider: 'ACE',
-    tutorialUrl: 'https://www.acefitness.org/resources/everyone/exercise-library/35/kneeling-hip-flexor-stretch/',
-    tutorialMedia: 'article',
-    verificationStatus: 'form_instructions_checked',
-    verificationNotes: 'ACE kneeling hip-flexor stretch page HTTP 200; form text reviewed.',
+    tutorialProvider: 'YouTube',
+    tutorialUrl: 'https://www.youtube.com/watch?v=v8BltbKqSqI',
+    tutorialMedia: 'video',
+    verificationStatus: 'video_visually_verified',
+    verificationNotes: 'User-supplied IPA Physio half-kneel hip flexor YouTube clip; form matched from description.',
     photo: '/poses/guide/hip.jpg',
     imageVerification: 'approved',
     imageNotes: 'Original Crystal guide pose photo.',
-    watchLabel: 'View form guide',
+    watchLabel: 'Watch Form Tutorial',
   }),
   ex({
     id: 'hamstring-supine',
@@ -1018,15 +1050,15 @@ export const exerciseCatalog: ExerciseRecord[] = [
     regression: 'Seated supported ankle nods only.',
     progression: 'Add gentle circles in both directions.',
     dose: reps('6 points/flexes + 3 circles each way', true),
-    tutorialProvider: 'none',
-    tutorialUrl: '',
-    tutorialMedia: 'none',
-    verificationStatus: 'unavailable',
-    verificationNotes: 'Movement rehearsal with no dedicated external tutorial.',
+    tutorialProvider: 'YouTube',
+    tutorialUrl: 'https://www.youtube.com/watch?v=-cDrDCO6gco',
+    tutorialMedia: 'video',
+    verificationStatus: 'video_visually_verified',
+    verificationNotes: 'User-supplied Caroline Jordan ankle/foot warm-up with point-flex and foot articulation.',
     photo: '/poses/guide/ankle.jpg',
     imageVerification: 'closest_available',
     imageNotes: 'Ankle-glide guide photo reused; no dedicated foot-articulation still.',
-    watchLabel: 'Watch tutorial',
+    watchLabel: 'Watch Form Tutorial',
   }),
   ex({
     id: 'hip-circles-standing',
@@ -1296,15 +1328,15 @@ export const exerciseCatalog: ExerciseRecord[] = [
     regression: 'Higher support surface; shorter hold.',
     progression: 'Slightly lower support only if alignment stays calm.',
     dose: hold(30, false, 2),
-    tutorialProvider: 'ACE',
-    tutorialUrl: 'https://www.acefitness.org/resources/everyone/exercise-library/128/90-lat-stretch/',
-    tutorialMedia: 'article',
-    verificationStatus: 'form_instructions_checked',
-    verificationNotes: 'ACE 90 Lat Stretch exercise library page HTTP 200; form text reviewed.',
+    tutorialProvider: 'YouTube',
+    tutorialUrl: 'https://www.youtube.com/watch?v=izy5_cqgBgY',
+    tutorialMedia: 'video',
+    verificationStatus: 'video_visually_verified',
+    verificationNotes: 'User-supplied Club Physio prayer stretch on bench; kneeling elbows-on-support lat form matched.',
     photo: '/poses/puppy.jpg',
     imageVerification: 'closest_available',
     imageNotes: 'Closest available arms-forward kneeling photo; not a perfect elbows-on-bench match.',
-    watchLabel: 'View form guide',
+    watchLabel: 'Watch Form Tutorial',
   }),
   ex({
     id: 'upper-trapezius-seated',
@@ -1350,15 +1382,15 @@ export const exerciseCatalog: ExerciseRecord[] = [
     regression: 'Use a strap around the ankle.',
     progression: 'Slightly closer heel only if the knee and back stay calm.',
     dose: hold(30, true),
-    tutorialProvider: 'Merck Manuals',
-    tutorialUrl: 'https://www.merckmanuals.com/home/multimedia/video/prone-quadriceps-stretch',
+    tutorialProvider: 'Physitrack',
+    tutorialUrl: 'https://us.physitrack.com/home-exercise-video/side-lying-quad-stretch',
     tutorialMedia: 'video',
-    verificationStatus: 'form_instructions_checked',
-    verificationNotes: 'Merck Manuals prone quadriceps stretch video page HTTP 200 used as closest free quad stretch reference (side-lying cues remain in-app); video not watched end-to-end.',
+    verificationStatus: 'video_visually_verified',
+    verificationNotes: 'User-supplied Physitrack side-lying quad stretch; cues match ankle hold / front-of-thigh stretch.',
     photo: '/poses/sidelying.jpg',
     imageVerification: 'closest_available',
     imageNotes: 'Side-lying photo; confirm ankle hold matches tutorial when reviewed.',
-    watchLabel: 'Watch tutorial',
+    watchLabel: 'Watch Form Tutorial',
   }),
   ex({
     id: 'figure-four-supine',
@@ -1404,15 +1436,15 @@ export const exerciseCatalog: ExerciseRecord[] = [
     regression: 'Smaller knee bend.',
     progression: 'Slightly longer stance only if the heel stays down.',
     dose: hold(30, true),
-    tutorialProvider: 'Merck Manuals',
-    tutorialUrl: 'https://www.merckmanuals.com/home/multimedia/video/standing-soleus-stretch',
+    tutorialProvider: 'YouTube',
+    tutorialUrl: 'https://www.youtube.com/watch?v=Zmc36LtB7f8',
     tutorialMedia: 'video',
-    verificationStatus: 'form_instructions_checked',
-    verificationNotes: 'Merck Manuals standing soleus stretch video page HTTP 200; form text reviewed. Video not watched end-to-end.',
+    verificationStatus: 'video_visually_verified',
+    verificationNotes: 'User-supplied Baptist Health soleus stretch standing; bent-knee wall calf form confirmed from transcript.',
     photo: '/poses/guide/calf.jpg',
     imageVerification: 'closest_available',
     imageNotes: 'Calf guide photo reused; bent-knee vs straight-knee difference noted in cues.',
-    watchLabel: 'Watch tutorial',
+    watchLabel: 'Watch Form Tutorial',
   }),
   ex({
     id: 'ankle-circles-seated',

@@ -20,6 +20,7 @@ import {
 import { volumeFromLog } from '../lib/volume'
 import { recordComfortableExposure } from '../lib/progression'
 import { createVoiceListener, speak, type VoiceCommand } from '../lib/voice'
+import { resolveEmbedUrl } from '../data/tutorials/types'
 
 type Stage = 'ready' | 'getset' | 'running' | 'paused' | 'reps' | 'done'
 
@@ -48,6 +49,8 @@ export function Play() {
   const [helpOpen, setHelpOpen] = useState(false)
   const [hurtsOpen, setHurtsOpen] = useState(false)
   const [endConfirm, setEndConfirm] = useState(false)
+  const [tutorialOpen, setTutorialOpen] = useState(false)
+  const [pausedForTutorial, setPausedForTutorial] = useState(false)
   const [restored, setRestored] = useState(false)
   const [voiceStatus, setVoiceStatus] = useState('Voice off')
   const [heard, setHeard] = useState('')
@@ -58,8 +61,10 @@ export function Play() {
   const getSetRef = useRef<number | null>(null)
   const finishRef = useRef<(forced?: 'completed' | 'partial' | 'skipped') => void>(() => {})
   const voiceHandlerRef = useRef<(command: VoiceCommand) => void>(() => {})
+  const stageRef = useRef<Stage>(stage)
   const phase = phases[index] as Phase | undefined
   const nextPhase = phases[index + 1] as Phase | undefined
+  stageRef.current = stage
 
   useEffect(() => {
     const existing = loadSession()
@@ -91,6 +96,11 @@ export function Play() {
     }
     saveSession(snapshot)
   }, [flow, routine, modeId, picks, index, remainingMs, stage, log, phase])
+
+  useEffect(() => {
+    setTutorialOpen(false)
+    setPausedForTutorial(false)
+  }, [index, phase?.moveId])
 
   useEffect(() => {
     if (!settings.voiceEnabled) {
@@ -159,7 +169,7 @@ export function Play() {
 
     if (phase.kind === 'reps') {
       setStage('reps')
-      speak(`${phase.moveName}. ${phase.target}. Confirm when done.`, settings.voiceEnabled)
+      speak(`${phase.moveName}. ${phase.target}. Confirm when ready.`, settings.voiceEnabled)
       return
     }
 
@@ -167,7 +177,7 @@ export function Play() {
       clearTickers()
       setStage('getset')
       setGetSetLeft(settings.getSet)
-      speak(`Get set. ${settings.getSet}.`, settings.voiceEnabled)
+      speak(`Get ready. ${settings.getSet}.`, settings.voiceEnabled)
       let left = settings.getSet
       getSetRef.current = window.setInterval(() => {
         left -= 1
@@ -186,7 +196,7 @@ export function Play() {
   function pause() {
     clearTickers()
     setStage('paused')
-    speak('Paused.', settings.voiceEnabled)
+    speak('Okay, holding.', settings.voiceEnabled)
   }
 
   function resume() {
@@ -224,7 +234,7 @@ export function Play() {
     setIndex(index + 1)
     setStage('ready')
     setRemainingMs(upcoming.seconds != null ? upcoming.seconds * 1000 : null)
-    speak(`Next. ${upcoming.moveName}.`, settings.voiceEnabled)
+    speak(`Coming up. ${upcoming.moveName}.`, settings.voiceEnabled)
   }
 
   finishRef.current = finishCurrent
@@ -324,26 +334,31 @@ export function Play() {
   }
 
   function handleVoice(command: VoiceCommand) {
-    // Always act on the live stage so "next" works mid-hold / mid get-set.
+    // Read live stage from the ref so mid-hold commands never see a stale closure.
+    const live = stageRef.current
+    if (tutorialOpen) {
+      setTutorialOpen(false)
+      setPausedForTutorial(false)
+    }
     if (command === 'start') {
-      if (stage === 'paused') resume()
-      else if (stage === 'ready') startPhase()
-      else if (stage === 'reps') finishCurrent('completed')
+      if (live === 'paused') resume()
+      else if (live === 'ready') startPhase()
+      else if (live === 'reps') finishCurrent('completed')
       return
     }
     if (command === 'pause') {
-      if (stage === 'running' || stage === 'getset') pause()
+      if (live === 'running' || live === 'getset') pause()
       return
     }
     if (command === 'resume') {
-      if (stage === 'paused') resume()
-      else if (stage === 'ready') startPhase()
+      if (live === 'paused') resume()
+      else if (live === 'ready') startPhase()
       return
     }
     if (command === 'next') {
       // Mid-move: count partial/completed from elapsed time, then advance.
-      if (stage === 'reps') finishCurrent('completed')
-      else if (stage === 'running' || stage === 'paused' || stage === 'getset') finishCurrent()
+      if (live === 'reps') finishCurrent('completed')
+      else if (live === 'running' || live === 'paused' || live === 'getset') finishCurrent()
       else finishCurrent('skipped')
       return
     }
@@ -449,12 +464,117 @@ export function Play() {
 
       <div className="pose-frame">
         <img src={phase.photo} alt="" />
-        {phase.watch ? (
-          <a className="watch" href={phase.watch} target="_blank" rel="noreferrer">
-            ▶ {phase.watchLabel}
-          </a>
-        ) : null}
       </div>
+
+      {phase.watch ? (
+        <button
+          type="button"
+          className="btn btn-secondary watch-open"
+          style={{ width: '100%' }}
+          onClick={() => {
+            const wasRunning = stage === 'running' || stage === 'getset'
+            if (wasRunning) {
+              clearTickers()
+              setStage('paused')
+              setPausedForTutorial(true)
+            } else {
+              setPausedForTutorial(false)
+            }
+            setTutorialOpen(true)
+          }}
+        >
+          ▶ {phase.watchLabel || 'Watch Form Tutorial'}
+        </button>
+      ) : null}
+
+      {tutorialOpen && phase.watch ? (
+        <div
+          className="tutorial-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${phase.moveName} form tutorial`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setTutorialOpen(false)
+              if (pausedForTutorial) setPausedForTutorial(false)
+            }
+          }}
+        >
+          <div className="tutorial-sheet">
+            <div className="tutorial-sheet-head">
+              <div>
+                <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>
+                  {phase.watchProvider || 'Tutorial'}
+                  {phase.watchStartSeconds && phase.watchStartSeconds > 0
+                    ? ` · starts at ${phase.watchStartSeconds}s`
+                    : ''}
+                </p>
+                <h2 className="font-display" style={{ margin: '0.15rem 0 0', fontSize: '1.25rem' }}>
+                  {phase.moveName}
+                </h2>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  setTutorialOpen(false)
+                  if (pausedForTutorial) {
+                    setPausedForTutorial(false)
+                    // Stay paused — user chooses Resume so the timer never auto-continues mid-tutorial.
+                  }
+                }}
+              >
+                Close
+              </button>
+            </div>
+
+            {(() => {
+              const youtubeEmbed =
+                resolveEmbedUrl(phase.watch, phase.watchStartSeconds ?? 0, true) ||
+                (phase.watchEmbed
+                  ? resolveEmbedUrl(phase.watchEmbed, phase.watchStartSeconds ?? 0, true) ||
+                    phase.watchEmbed
+                  : undefined)
+              // Prefer YouTube embed; otherwise load the free source page inside the sheet.
+              const iframeSrc = youtubeEmbed || phase.watch
+              return (
+                <div className="tutorial-embed">
+                  <iframe
+                    key={iframeSrc}
+                    title={`${phase.moveName} form tutorial`}
+                    src={iframeSrc}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+                    allowFullScreen
+                    referrerPolicy="strict-origin-when-cross-origin"
+                  />
+                </div>
+              )
+            })()}
+
+            <div className="row" style={{ marginTop: '0.75rem' }}>
+              <a className="btn btn-primary" href={phase.watch} target="_blank" rel="noreferrer">
+                Open in new tab
+              </a>
+              {pausedForTutorial ? (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => {
+                    setTutorialOpen(false)
+                    setPausedForTutorial(false)
+                    beginHold()
+                  }}
+                >
+                  Resume timer
+                </button>
+              ) : null}
+            </div>
+            <p className="muted" style={{ margin: '0.65rem 0 0', fontSize: '0.88rem' }}>
+              Watching does not advance, skip, or complete this move. Timer stays paused until you resume.
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       <p style={{ margin: 0 }}>
         {phase.cue} {phase.avoid}
