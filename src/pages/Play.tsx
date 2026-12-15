@@ -48,6 +48,8 @@ export function Play() {
   const [helpOpen, setHelpOpen] = useState(false)
   const [hurtsOpen, setHurtsOpen] = useState(false)
   const [endConfirm, setEndConfirm] = useState(false)
+  const [tutorialOpen, setTutorialOpen] = useState(false)
+  const [pausedForTutorial, setPausedForTutorial] = useState(false)
   const [restored, setRestored] = useState(false)
   const [voiceStatus, setVoiceStatus] = useState('Voice off')
   const [heard, setHeard] = useState('')
@@ -93,6 +95,11 @@ export function Play() {
     }
     saveSession(snapshot)
   }, [flow, routine, modeId, picks, index, remainingMs, stage, log, phase])
+
+  useEffect(() => {
+    setTutorialOpen(false)
+    setPausedForTutorial(false)
+  }, [index, phase?.moveId])
 
   useEffect(() => {
     if (!settings.voiceEnabled) {
@@ -328,6 +335,10 @@ export function Play() {
   function handleVoice(command: VoiceCommand) {
     // Read live stage from the ref so mid-hold commands never see a stale closure.
     const live = stageRef.current
+    if (tutorialOpen) {
+      setTutorialOpen(false)
+      setPausedForTutorial(false)
+    }
     if (command === 'start') {
       if (live === 'paused') resume()
       else if (live === 'ready') startPhase()
@@ -453,11 +464,101 @@ export function Play() {
       <div className="pose-frame">
         <img src={phase.photo} alt="" />
         {phase.watch ? (
-          <a className="watch" href={phase.watch} target="_blank" rel="noreferrer">
-            ▶ {phase.watchLabel}
-          </a>
+          <button
+            type="button"
+            className="watch"
+            onClick={() => {
+              const wasRunning = stage === 'running' || stage === 'getset'
+              if (wasRunning) {
+                clearTickers()
+                setStage('paused')
+                setPausedForTutorial(true)
+              } else {
+                setPausedForTutorial(false)
+              }
+              setTutorialOpen(true)
+            }}
+          >
+            ▶ {phase.watchLabel || 'Watch Form Tutorial'}
+          </button>
         ) : null}
       </div>
+
+      {tutorialOpen && phase.watch ? (
+        <div
+          className="tutorial-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${phase.moveName} form tutorial`}
+        >
+          <div className="tutorial-sheet">
+            <div className="tutorial-sheet-head">
+              <div>
+                <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>
+                  {phase.watchProvider || 'Tutorial'}
+                  {phase.watchStartSeconds && phase.watchStartSeconds > 0
+                    ? ` · starts at ${phase.watchStartSeconds}s`
+                    : ''}
+                </p>
+                <h2 className="font-display" style={{ margin: '0.15rem 0 0', fontSize: '1.25rem' }}>
+                  {phase.moveName}
+                </h2>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  setTutorialOpen(false)
+                  if (pausedForTutorial) {
+                    setPausedForTutorial(false)
+                    // Stay paused — user chooses Resume so the timer never auto-continues mid-tutorial.
+                  }
+                }}
+              >
+                Back to move
+              </button>
+            </div>
+
+            {phase.watchPlayback === 'youtube-embed' && phase.watchEmbed ? (
+              <div className="tutorial-embed">
+                <iframe
+                  title={`${phase.moveName} form tutorial`}
+                  src={phase.watchEmbed}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  allowFullScreen
+                  loading="lazy"
+                />
+              </div>
+            ) : (
+              <p style={{ margin: 0 }}>
+                This tutorial opens in your browser so you can watch the free source video.
+              </p>
+            )}
+
+            <div className="row" style={{ marginTop: '0.75rem' }}>
+              <a className="btn btn-primary" href={phase.watch} target="_blank" rel="noreferrer">
+                Open tutorial
+              </a>
+              {pausedForTutorial ? (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => {
+                    setTutorialOpen(false)
+                    setPausedForTutorial(false)
+                    beginHold()
+                  }}
+                >
+                  Resume timer
+                </button>
+              ) : null}
+            </div>
+            <p className="muted" style={{ margin: '0.65rem 0 0', fontSize: '0.88rem' }}>
+              Watching does not advance, skip, or complete this move. Timer stays paused until you resume.
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       <p style={{ margin: 0 }}>
         {phase.cue} {phase.avoid}

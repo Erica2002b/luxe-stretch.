@@ -1,6 +1,7 @@
 import { exerciseById } from '../data/exercises/catalog'
 import { BODY_POSITION_LABEL, positionForExercise, positionRank } from '../data/positions'
 import { routineById } from '../data/routines'
+import { tutorialById } from '../data/tutorials/registry'
 import type { ExerciseDose, SideKey } from '../data/types'
 import type { PhaseLog, PhaseLogStatus, Settings } from './storage'
 import { loadBaselines } from './storage'
@@ -23,6 +24,10 @@ export type Phase = {
   photo: string
   watch?: string
   watchLabel: string
+  watchEmbed?: string
+  watchProvider?: string
+  watchStartSeconds?: number
+  watchPlayback?: 'youtube-embed' | 'external-page' | 'none'
   note?: string
   primaryTarget: string
 }
@@ -106,6 +111,7 @@ export function buildPhases(
                 ? 'Warm-up'
                 : 'Hold'
         const seconds = resolveSeconds(dose, exercise.id, side === 'both' ? 'both' : side)
+        const tutorial = tutorialById.get(exercise.id)
         phases.push({
           id: `${exercise.id}-${side}-${round}-${phases.length}`,
           moveId: exercise.id,
@@ -124,6 +130,10 @@ export function buildPhases(
           photo: exercise.photo,
           watch: exercise.tutorialUrl || undefined,
           watchLabel: exercise.watchLabel,
+          watchEmbed: tutorial?.embedUrl,
+          watchProvider: tutorial?.videoProvider ?? exercise.tutorialProvider,
+          watchStartSeconds: tutorial?.startSeconds,
+          watchPlayback: tutorial?.playbackType,
           note: exercise.imageNotes,
           primaryTarget: exercise.primaryTarget,
         })
