@@ -58,6 +58,9 @@ const COMMANDS: Array<{ phrase: RegExp; command: VoiceCommand }> = [
 /** Ignore mic input while the app is talking so TTS cannot retrigger commands. */
 let commandMuteUntil = 0
 
+/** Active listener can register a kick so TTS end / mute clear restarts recognition. */
+let activeVoiceKick: (() => void) | null = null
+
 export function muteVoiceCommands(ms: number) {
   commandMuteUntil = Math.max(commandMuteUntil, Date.now() + Math.max(0, ms))
 }
@@ -84,6 +87,16 @@ function estimateSpeechMs(text: string) {
   return Math.min(9000, Math.max(700, (text.length / 14) * 1000) + 450)
 }
 
+function kickVoiceAfterMute(delayMs: number) {
+  window.setTimeout(() => {
+    if (voiceCommandsMuted()) {
+      kickVoiceAfterMute(Math.max(120, commandMuteUntil - Date.now() + 40))
+      return
+    }
+    activeVoiceKick?.()
+  }, Math.max(0, delayMs))
+}
+
 export function speak(text: string, enabled: boolean) {
   if (!enabled || typeof window === 'undefined' || !window.speechSynthesis) return
   // Cancel prior prompt so commands aren't buried under long announcements.
@@ -91,21 +104,38 @@ export function speak(text: string, enabled: boolean) {
   const u = new SpeechSynthesisUtterance(text)
   u.rate = 1.05
   muteVoiceCommands(estimateSpeechMs(text))
-  u.onend = () => muteVoiceCommands(350)
-  u.onerror = () => muteVoiceCommands(200)
+  u.onend = () => {
+    muteVoiceCommands(350)
+    kickVoiceAfterMute(380)
+  }
+  u.onerror = () => {
+    muteVoiceCommands(200)
+    kickVoiceAfterMute(220)
+  }
   window.speechSynthesis.speak(u)
+  // Some engines never fire onend reliably — still re-arm after the mute window.
+  kickVoiceAfterMute(estimateSpeechMs(text) + 120)
+}
+
+export type VoiceListener = {
+  stop: () => void
+  restart: () => void
+  /** Re-arm recognition from a user gesture (button press). Chrome often needs this. */
+  nudge: () => void
+  setHandler: (fn: (command: VoiceCommand, transcript: string) => void) => void
 }
 
 export function createVoiceListener(opts: {
   enabled: boolean
   onCommand: (command: VoiceCommand, transcript: string) => void
   onStatus: (status: string) => void
-}) {
+}): VoiceListener {
   if (!opts.enabled || !speechSupported()) {
     opts.onStatus(speechSupported() ? 'Voice off' : 'Voice unavailable in this browser')
     return {
       stop() {},
       restart() {},
+      nudge() {},
       setHandler(_fn: typeof opts.onCommand) {},
     }
   }
@@ -116,15 +146,18 @@ export function createVoiceListener(opts: {
     return {
       stop() {},
       restart() {},
+      nudge() {},
       setHandler(_fn: typeof opts.onCommand) {},
     }
   }
 
   let stopped = false
   let restartTimer: number | null = null
+  let startAttempts = 0
   let lastCommand: VoiceCommand | null = null
   let lastCommandAt = 0
   let handler = opts.onCommand
+  let running = false
   const rec = new Ctor()
   rec.continuous = true
   rec.interimResults = true
@@ -147,7 +180,66 @@ export function createVoiceListener(opts: {
     handler(command, transcript)
   }
 
+  function clearRestartTimer() {
+    if (restartTimer != null) {
+      window.clearTimeout(restartTimer)
+      restartTimer = null
+    }
+  }
+
+  function abortQuietly() {
+    try {
+      rec.abort()
+    } catch {
+      try {
+        rec.stop()
+      } catch {
+        /* ignore */
+      }
+    }
+    running = false
+  }
+
+  function scheduleStart(delayMs: number) {
+    if (stopped) return
+    clearRestartTimer()
+    const wait = voiceCommandsMuted()
+      ? Math.max(delayMs, commandMuteUntil - Date.now() + 80)
+      : delayMs
+    restartTimer = window.setTimeout(() => {
+      restartTimer = null
+      if (stopped) return
+      if (voiceCommandsMuted()) {
+        scheduleStart(120)
+        return
+      }
+      try {
+        rec.start()
+        // onstart will mark running; some browsers don't fire it until later.
+        opts.onStatus('Listening')
+        startAttempts = 0
+      } catch {
+        startAttempts += 1
+        if (startAttempts <= 4) {
+          // InvalidStateError / already-started — abort and retry.
+          abortQuietly()
+          scheduleStart(140 + startAttempts * 80)
+          return
+        }
+        opts.onStatus('Voice idle — tap any button to resume')
+      }
+    }, Math.max(40, wait))
+  }
+
+  function hardRestart(delayMs = 80) {
+    if (stopped) return
+    abortQuietly()
+    scheduleStart(delayMs)
+  }
+
   rec.onstart = () => {
+    running = true
+    startAttempts = 0
     if (!stopped) opts.onStatus('Listening')
   }
 
@@ -168,45 +260,66 @@ export function createVoiceListener(opts: {
   }
 
   rec.onerror = (ev) => {
+    running = false
     if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
       stopped = true
       opts.onStatus('Mic permission needed')
       return
     }
-    // Common when TTS starts or the tab blurs — keep listening without alarming.
-    if (ev.error === 'aborted' || ev.error === 'no-speech' || ev.error === 'interrupted') return
+    // Common when TTS starts, a button is pressed, or the tab blurs — keep listening.
+    if (ev.error === 'aborted' || ev.error === 'no-speech' || ev.error === 'interrupted') {
+      if (!stopped) scheduleStart(voiceCommandsMuted() ? 280 : 120)
+      return
+    }
     opts.onStatus(`Voice: ${ev.error}`)
+    if (!stopped) scheduleStart(280)
   }
 
   rec.onend = () => {
+    running = false
     if (stopped) return
-    if (restartTimer) window.clearTimeout(restartTimer)
-    // If the app is still speaking, wait until mute clears so we don't hear TTS.
-    const wait = voiceCommandsMuted() ? Math.max(220, commandMuteUntil - Date.now() + 80) : 180
-    restartTimer = window.setTimeout(() => {
-      if (stopped) return
-      try {
-        rec.start()
-        opts.onStatus('Listening')
-      } catch {
-        opts.onStatus('Voice idle — tap to retry')
-      }
-    }, wait)
+    // Buttons + TTS often end recognition; always queue a restart.
+    scheduleStart(voiceCommandsMuted() ? 220 : 120)
   }
+
+  function onVisibility() {
+    if (stopped) return
+    if (document.visibilityState === 'visible') hardRestart(100)
+  }
+
+  function onWindowFocus() {
+    if (stopped) return
+    hardRestart(80)
+  }
+
+  document.addEventListener('visibilitychange', onVisibility)
+  window.addEventListener('focus', onWindowFocus)
+
+  const kick = () => {
+    if (stopped) return
+    if (running && !voiceCommandsMuted()) return
+    hardRestart(60)
+  }
+  activeVoiceKick = kick
 
   try {
     rec.start()
     opts.onStatus('Listening')
   } catch {
-    opts.onStatus('Voice idle')
+    scheduleStart(120)
   }
 
   return {
     stop() {
       stopped = true
-      if (restartTimer) window.clearTimeout(restartTimer)
+      running = false
+      clearRestartTimer()
+      if (activeVoiceKick === kick) activeVoiceKick = null
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('focus', onWindowFocus)
       try {
         rec.onend = null
+        rec.onerror = null
         rec.abort()
       } catch {
         try {
@@ -219,12 +332,18 @@ export function createVoiceListener(opts: {
     },
     restart() {
       stopped = false
-      try {
-        rec.start()
+      hardRestart(60)
+    },
+    nudge() {
+      // Call from button presses while the user gesture is still valid.
+      if (stopped) return
+      stopped = false
+      // Prefer a soft re-arm: if already running, leave it; otherwise start now.
+      if (running && !voiceCommandsMuted()) {
         opts.onStatus('Listening')
-      } catch {
-        opts.onStatus('Voice idle')
+        return
       }
+      hardRestart(40)
     },
     setHandler(fn: typeof opts.onCommand) {
       handler = fn

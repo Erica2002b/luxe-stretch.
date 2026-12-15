@@ -19,7 +19,12 @@ import {
 } from '../lib/storage'
 import { volumeFromLog } from '../lib/volume'
 import { recordComfortableExposure } from '../lib/progression'
-import { createVoiceListener, speak, type VoiceCommand } from '../lib/voice'
+import {
+  createVoiceListener,
+  speak,
+  type VoiceCommand,
+  type VoiceListener,
+} from '../lib/voice'
 import { resolveEmbedUrl } from '../data/tutorials/types'
 
 type Stage = 'ready' | 'getset' | 'running' | 'paused' | 'reps' | 'done'
@@ -61,10 +66,16 @@ export function Play() {
   const getSetRef = useRef<number | null>(null)
   const finishRef = useRef<(forced?: 'completed' | 'partial' | 'skipped') => void>(() => {})
   const voiceHandlerRef = useRef<(command: VoiceCommand) => void>(() => {})
+  const voiceListenerRef = useRef<VoiceListener | null>(null)
   const stageRef = useRef<Stage>(stage)
   const phase = phases[index] as Phase | undefined
   const nextPhase = phases[index + 1] as Phase | undefined
   stageRef.current = stage
+
+  /** Chrome often drops recognition after a tap + TTS — re-arm from the gesture. */
+  function rearmVoice() {
+    voiceListenerRef.current?.nudge()
+  }
 
   useEffect(() => {
     const existing = loadSession()
@@ -105,6 +116,7 @@ export function Play() {
   useEffect(() => {
     if (!settings.voiceEnabled) {
       setVoiceStatus('Voice off')
+      voiceListenerRef.current = null
       return
     }
     // Keep one listener for the whole play session so mid-hold "next" still works.
@@ -116,7 +128,11 @@ export function Play() {
         voiceHandlerRef.current(command)
       },
     })
-    return () => listener.stop()
+    voiceListenerRef.current = listener
+    return () => {
+      listener.stop()
+      if (voiceListenerRef.current === listener) voiceListenerRef.current = null
+    }
   }, [settings.voiceEnabled, voiceEpoch])
 
   useEffect(
@@ -445,7 +461,7 @@ export function Play() {
   if (!phase) return null
 
   return (
-    <main className="app-shell">
+    <main className="app-shell" onPointerDownCapture={rearmVoice}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem' }}>
         <p className="muted" style={{ margin: 0, fontSize: '0.92rem' }}>
           {routine.title} · {phase.section}
@@ -684,7 +700,13 @@ export function Play() {
         type="button"
         className="btn btn-ghost"
         style={{ justifyContent: 'flex-start', minHeight: '2.5rem', fontSize: '0.85rem', fontWeight: 500 }}
-        onClick={() => setVoiceEpoch((n) => n + 1)}
+        onClick={() => {
+          // Soft re-arm first; full recreate only if still idle.
+          rearmVoice()
+          if (voiceStatus.toLowerCase().includes('idle') || voiceStatus.toLowerCase().includes('unavailable')) {
+            setVoiceEpoch((n) => n + 1)
+          }
+        }}
       >
         {voiceStatus}
         {heard ? ` · Heard: ${heard}` : ' · Say next, pause, skip, back, start'}
