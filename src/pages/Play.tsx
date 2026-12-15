@@ -20,6 +20,7 @@ import {
 import { volumeFromLog } from '../lib/volume'
 import { recordComfortableExposure } from '../lib/progression'
 import { createVoiceListener, speak, type VoiceCommand } from '../lib/voice'
+import { resolveEmbedUrl } from '../data/tutorials/types'
 
 type Stage = 'ready' | 'getset' | 'running' | 'paused' | 'reps' | 'done'
 
@@ -463,26 +464,28 @@ export function Play() {
 
       <div className="pose-frame">
         <img src={phase.photo} alt="" />
-        {phase.watch ? (
-          <button
-            type="button"
-            className="watch"
-            onClick={() => {
-              const wasRunning = stage === 'running' || stage === 'getset'
-              if (wasRunning) {
-                clearTickers()
-                setStage('paused')
-                setPausedForTutorial(true)
-              } else {
-                setPausedForTutorial(false)
-              }
-              setTutorialOpen(true)
-            }}
-          >
-            ▶ {phase.watchLabel || 'Watch Form Tutorial'}
-          </button>
-        ) : null}
       </div>
+
+      {phase.watch ? (
+        <button
+          type="button"
+          className="btn btn-secondary watch-open"
+          style={{ width: '100%' }}
+          onClick={() => {
+            const wasRunning = stage === 'running' || stage === 'getset'
+            if (wasRunning) {
+              clearTickers()
+              setStage('paused')
+              setPausedForTutorial(true)
+            } else {
+              setPausedForTutorial(false)
+            }
+            setTutorialOpen(true)
+          }}
+        >
+          ▶ {phase.watchLabel || 'Watch Form Tutorial'}
+        </button>
+      ) : null}
 
       {tutorialOpen && phase.watch ? (
         <div
@@ -490,6 +493,12 @@ export function Play() {
           role="dialog"
           aria-modal="true"
           aria-label={`${phase.moveName} form tutorial`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setTutorialOpen(false)
+              if (pausedForTutorial) setPausedForTutorial(false)
+            }
+          }}
         >
           <div className="tutorial-sheet">
             <div className="tutorial-sheet-head">
@@ -515,29 +524,36 @@ export function Play() {
                   }
                 }}
               >
-                Back to move
+                Close
               </button>
             </div>
 
-            {phase.watchPlayback === 'youtube-embed' && phase.watchEmbed ? (
-              <div className="tutorial-embed">
-                <iframe
-                  title={`${phase.moveName} form tutorial`}
-                  src={phase.watchEmbed}
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                  allowFullScreen
-                  loading="lazy"
-                />
-              </div>
-            ) : (
-              <p style={{ margin: 0 }}>
-                This tutorial opens in your browser so you can watch the free source video.
-              </p>
-            )}
+            {(() => {
+              const youtubeEmbed =
+                resolveEmbedUrl(phase.watch, phase.watchStartSeconds ?? 0, true) ||
+                (phase.watchEmbed
+                  ? resolveEmbedUrl(phase.watchEmbed, phase.watchStartSeconds ?? 0, true) ||
+                    phase.watchEmbed
+                  : undefined)
+              // Prefer YouTube embed; otherwise load the free source page inside the sheet.
+              const iframeSrc = youtubeEmbed || phase.watch
+              return (
+                <div className="tutorial-embed">
+                  <iframe
+                    key={iframeSrc}
+                    title={`${phase.moveName} form tutorial`}
+                    src={iframeSrc}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+                    allowFullScreen
+                    referrerPolicy="strict-origin-when-cross-origin"
+                  />
+                </div>
+              )
+            })()}
 
             <div className="row" style={{ marginTop: '0.75rem' }}>
               <a className="btn btn-primary" href={phase.watch} target="_blank" rel="noreferrer">
-                Open tutorial
+                Open in new tab
               </a>
               {pausedForTutorial ? (
                 <button
