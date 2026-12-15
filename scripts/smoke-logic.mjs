@@ -45,6 +45,11 @@ const voiceCases = [
   ['stop', 'pause'],
   ['end session', 'end'],
   ['hello there', null],
+  // Spoken prompts must not parse as commands (TTS echo safety).
+  ['Coming up. Half split.', null],
+  ['Okay, holding.', null],
+  ['Get ready. Five.', null],
+  ['Confirm when ready.', null],
 ]
 let vf = 0
 for (const [t, e] of voiceCases) {

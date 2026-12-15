@@ -58,8 +58,10 @@ export function Play() {
   const getSetRef = useRef<number | null>(null)
   const finishRef = useRef<(forced?: 'completed' | 'partial' | 'skipped') => void>(() => {})
   const voiceHandlerRef = useRef<(command: VoiceCommand) => void>(() => {})
+  const stageRef = useRef<Stage>(stage)
   const phase = phases[index] as Phase | undefined
   const nextPhase = phases[index + 1] as Phase | undefined
+  stageRef.current = stage
 
   useEffect(() => {
     const existing = loadSession()
@@ -159,7 +161,7 @@ export function Play() {
 
     if (phase.kind === 'reps') {
       setStage('reps')
-      speak(`${phase.moveName}. ${phase.target}. Confirm when done.`, settings.voiceEnabled)
+      speak(`${phase.moveName}. ${phase.target}. Confirm when ready.`, settings.voiceEnabled)
       return
     }
 
@@ -167,7 +169,7 @@ export function Play() {
       clearTickers()
       setStage('getset')
       setGetSetLeft(settings.getSet)
-      speak(`Get set. ${settings.getSet}.`, settings.voiceEnabled)
+      speak(`Get ready. ${settings.getSet}.`, settings.voiceEnabled)
       let left = settings.getSet
       getSetRef.current = window.setInterval(() => {
         left -= 1
@@ -186,7 +188,7 @@ export function Play() {
   function pause() {
     clearTickers()
     setStage('paused')
-    speak('Paused.', settings.voiceEnabled)
+    speak('Okay, holding.', settings.voiceEnabled)
   }
 
   function resume() {
@@ -224,7 +226,7 @@ export function Play() {
     setIndex(index + 1)
     setStage('ready')
     setRemainingMs(upcoming.seconds != null ? upcoming.seconds * 1000 : null)
-    speak(`Next. ${upcoming.moveName}.`, settings.voiceEnabled)
+    speak(`Coming up. ${upcoming.moveName}.`, settings.voiceEnabled)
   }
 
   finishRef.current = finishCurrent
@@ -324,26 +326,27 @@ export function Play() {
   }
 
   function handleVoice(command: VoiceCommand) {
-    // Always act on the live stage so "next" works mid-hold / mid get-set.
+    // Read live stage from the ref so mid-hold commands never see a stale closure.
+    const live = stageRef.current
     if (command === 'start') {
-      if (stage === 'paused') resume()
-      else if (stage === 'ready') startPhase()
-      else if (stage === 'reps') finishCurrent('completed')
+      if (live === 'paused') resume()
+      else if (live === 'ready') startPhase()
+      else if (live === 'reps') finishCurrent('completed')
       return
     }
     if (command === 'pause') {
-      if (stage === 'running' || stage === 'getset') pause()
+      if (live === 'running' || live === 'getset') pause()
       return
     }
     if (command === 'resume') {
-      if (stage === 'paused') resume()
-      else if (stage === 'ready') startPhase()
+      if (live === 'paused') resume()
+      else if (live === 'ready') startPhase()
       return
     }
     if (command === 'next') {
       // Mid-move: count partial/completed from elapsed time, then advance.
-      if (stage === 'reps') finishCurrent('completed')
-      else if (stage === 'running' || stage === 'paused' || stage === 'getset') finishCurrent()
+      if (live === 'reps') finishCurrent('completed')
+      else if (live === 'running' || live === 'paused' || live === 'getset') finishCurrent()
       else finishCurrent('skipped')
       return
     }

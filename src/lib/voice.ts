@@ -55,6 +55,17 @@ const COMMANDS: Array<{ phrase: RegExp; command: VoiceCommand }> = [
   { phrase: /\bstop\b/, command: 'pause' },
 ]
 
+/** Ignore mic input while the app is talking so TTS cannot retrigger commands. */
+let commandMuteUntil = 0
+
+export function muteVoiceCommands(ms: number) {
+  commandMuteUntil = Math.max(commandMuteUntil, Date.now() + Math.max(0, ms))
+}
+
+export function voiceCommandsMuted() {
+  return Date.now() < commandMuteUntil
+}
+
 export function parseVoiceCommand(raw: string): VoiceCommand | null {
   const transcript = raw.toLowerCase().replace(/[^\w\s']/g, ' ').replace(/\s+/g, ' ').trim()
   if (!transcript) return null
@@ -68,12 +79,20 @@ export function speechSupported() {
   return typeof window !== 'undefined' && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition)
 }
 
+function estimateSpeechMs(text: string) {
+  // ~14 chars/sec, plus a buffer for recognition to settle after TTS.
+  return Math.min(9000, Math.max(700, (text.length / 14) * 1000) + 450)
+}
+
 export function speak(text: string, enabled: boolean) {
   if (!enabled || typeof window === 'undefined' || !window.speechSynthesis) return
   // Cancel prior prompt so commands aren't buried under long announcements.
   window.speechSynthesis.cancel()
   const u = new SpeechSynthesisUtterance(text)
   u.rate = 1.05
+  muteVoiceCommands(estimateSpeechMs(text))
+  u.onend = () => muteVoiceCommands(350)
+  u.onerror = () => muteVoiceCommands(200)
   window.speechSynthesis.speak(u)
 }
 
@@ -117,9 +136,10 @@ export function createVoiceListener(opts: {
   }
 
   function emit(command: VoiceCommand, transcript: string) {
+    if (voiceCommandsMuted()) return
     const now = Date.now()
     // Dedupe rapid duplicate finals/interims for the same command.
-    if (command === lastCommand && now - lastCommandAt < 900) return
+    if (command === lastCommand && now - lastCommandAt < 1100) return
     lastCommand = command
     lastCommandAt = now
     // Stop talking over the user so recognition stays responsive.
@@ -132,6 +152,7 @@ export function createVoiceListener(opts: {
   }
 
   rec.onresult = (ev) => {
+    if (voiceCommandsMuted()) return
     // Prefer the newest chunk so mid-hold "next" fires as soon as it's heard.
     for (let i = ev.resultIndex; i < ev.results.length; i += 1) {
       const result = ev.results[i]
@@ -152,22 +173,25 @@ export function createVoiceListener(opts: {
       opts.onStatus('Mic permission needed')
       return
     }
-    if (ev.error === 'aborted' || ev.error === 'no-speech') return
+    // Common when TTS starts or the tab blurs — keep listening without alarming.
+    if (ev.error === 'aborted' || ev.error === 'no-speech' || ev.error === 'interrupted') return
     opts.onStatus(`Voice: ${ev.error}`)
   }
 
   rec.onend = () => {
     if (stopped) return
     if (restartTimer) window.clearTimeout(restartTimer)
-    // Restart quickly so commands keep working through stage changes / TTS.
+    // If the app is still speaking, wait until mute clears so we don't hear TTS.
+    const wait = voiceCommandsMuted() ? Math.max(220, commandMuteUntil - Date.now() + 80) : 180
     restartTimer = window.setTimeout(() => {
       if (stopped) return
       try {
         rec.start()
+        opts.onStatus('Listening')
       } catch {
         opts.onStatus('Voice idle — tap to retry')
       }
-    }, 180)
+    }, wait)
   }
 
   try {
