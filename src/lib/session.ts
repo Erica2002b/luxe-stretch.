@@ -36,8 +36,17 @@ function mergeDose(base: ExerciseDose, override?: Partial<ExerciseDose>): Exerci
   return { ...base, ...override }
 }
 
+/** Pull a countdown length out of targets like "15 seconds each side". */
+export function secondsFromTarget(target: string | undefined): number | null {
+  if (!target) return null
+  const match = target.match(/(\d+)\s*(?:seconds|second|sec)\b/i)
+  if (!match) return null
+  const seconds = Number(match[1])
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : null
+}
+
 function resolveSeconds(dose: ExerciseDose, exerciseId: string, side: SideKey): number | null {
-  if (dose.kind === 'reps') return null
+  if (dose.kind === 'reps') return secondsFromTarget(dose.target)
   const baseline = loadBaselines().find((b) => b.exerciseId === exerciseId && b.side === side)
   if (baseline?.holdSeconds) return baseline.holdSeconds
   if (dose.seconds != null) return dose.seconds
@@ -113,6 +122,7 @@ export function buildPhases(
                 ? 'Warm-up'
                 : 'Hold'
         const seconds = resolveSeconds(dose, exercise.id, side === 'both' ? 'both' : side)
+        const timedReps = dose.kind === 'reps' && seconds != null
         const tutorial = tutorialById.get(exercise.id)
         phases.push({
           id: `${exercise.id}-${side}-${round}-${phases.length}`,
@@ -121,8 +131,8 @@ export function buildPhases(
           section,
           label,
           side,
-          kind: dose.kind === 'warmup' ? 'warmup' : dose.kind,
-          seconds: dose.kind === 'reps' ? null : seconds,
+          kind: timedReps ? 'hold' : dose.kind === 'warmup' ? 'warmup' : dose.kind,
+          seconds,
           target: dose.kind === 'reps' ? dose.target : undefined,
           exercise: dose.kind === 'hold' && !dose.warmup,
           cue: exercise.alignmentCues.slice(0, 3).join('. ') + '.',

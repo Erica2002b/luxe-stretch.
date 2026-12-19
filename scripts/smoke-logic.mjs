@@ -63,3 +63,29 @@ for (const [t, e] of voiceCases) {
 }
 if (vf) process.exit(1)
 console.log('voice parse ok')
+
+function secondsFromTarget(target) {
+  if (!target) return null
+  const match = target.match(/(\d+)\s*(?:seconds|second|sec)\b/i)
+  if (!match) return null
+  const seconds = Number(match[1])
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : null
+}
+const timedTargets = [
+  ['15 seconds each way', 15],
+  ['15 seconds each side', 15],
+  ['about 25 seconds each side', 25],
+  ['slow switches for 40 seconds', 40],
+  ['10 each side', null],
+  ['6 slow cycles', null],
+]
+let tf = 0
+for (const [target, expected] of timedTargets) {
+  const got = secondsFromTarget(target)
+  if (got !== expected) {
+    console.error('timer target fail', target, got, expected)
+    tf++
+  }
+}
+if (tf) process.exit(1)
+console.log('timer targets ok')

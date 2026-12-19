@@ -103,7 +103,10 @@ export function buildSetupPrompt(phase: SpeakPhase, level: SpokenCueLevel = 'ful
 
 /** Full hold line when setup speech did not already cover the cues. */
 export function buildHoldPrompt(phase: SpeakPhase, level: SpokenCueLevel = 'full'): string | null {
-  return buildSetupPrompt(phase, level)
+  if (level === 'off') return null
+  const setup = buildSetupPrompt(phase, level)
+  if (!phase.target || level === 'minimal') return setup
+  return [setup, `${softenForTts(phase.target)}.`].filter(Boolean).join(' ')
 }
 
 /** Rep work: target plus the same shape focus. */

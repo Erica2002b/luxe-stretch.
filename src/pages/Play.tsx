@@ -72,6 +72,8 @@ export function Play() {
   const activeMsRef = useRef(0)
   const tickRef = useRef<number | null>(null)
   const getSetRef = useRef<number | null>(null)
+  const holdEndsAtRef = useRef<number | null>(null)
+  const holdClockRef = useRef<{ startedAt: number; activeAtStart: number } | null>(null)
   const finishRef = useRef<(forced?: 'completed' | 'partial' | 'skipped') => void>(() => {})
   const voiceHandlerRef = useRef<(command: VoiceCommand) => void>(() => {})
   const voiceListenerRef = useRef<VoiceListener | null>(null)
@@ -168,6 +170,17 @@ export function Play() {
     }
   }
 
+  function syncHoldClock() {
+    const endsAt = holdEndsAtRef.current
+    const clock = holdClockRef.current
+    if (endsAt == null || !clock) return null
+    const now = Date.now()
+    activeMsRef.current = clock.activeAtStart + (now - clock.startedAt)
+    const next = Math.max(0, endsAt - now)
+    setRemainingMs(next)
+    return next
+  }
+
   function beginHold() {
     if (!phase || phase.seconds == null) return
     clearTickers()
@@ -181,18 +194,20 @@ export function Play() {
       say(buildHoldPrompt(phase, settings.spokenCues))
       formAnnouncedRef.current = phase.id
     }
+    // Count from the clock, not from interval ticks, so a slow phone still times the hold.
+    const startedAt = Date.now()
+    holdEndsAtRef.current = startedAt + budget
+    holdClockRef.current = { startedAt, activeAtStart: activeMsRef.current }
     tickRef.current = window.setInterval(() => {
-      activeMsRef.current += 250
-      setRemainingMs((prev) => {
-        const next = Math.max(0, (prev ?? budget) - 250)
-        if (next <= 0) {
-          window.clearInterval(tickRef.current!)
-          tickRef.current = null
-          window.setTimeout(() => finishRef.current('completed'), 0)
-        }
-        return next
-      })
-    }, 250)
+      const next = syncHoldClock()
+      if (next != null && next <= 0) {
+        window.clearInterval(tickRef.current!)
+        tickRef.current = null
+        holdEndsAtRef.current = null
+        holdClockRef.current = null
+        window.setTimeout(() => finishRef.current('completed'), 0)
+      }
+    }, 200)
   }
 
   function startPhase() {
@@ -217,23 +232,26 @@ export function Play() {
       setGetSetLeft(settings.getSet)
       say(buildSetupPrompt(phase, settings.spokenCues))
       formAnnouncedRef.current = phase.id
-      let left = settings.getSet
+      const endsAt = Date.now() + settings.getSet * 1000
       getSetRef.current = window.setInterval(() => {
-        left -= 1
+        const left = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000))
         setGetSetLeft(left)
         if (left <= 0) {
           window.clearInterval(getSetRef.current!)
           getSetRef.current = null
           beginHold()
         }
-      }, 1000)
+      }, 200)
       return
     }
     beginHold()
   }
 
   function pause() {
+    if (stageRef.current === 'running') syncHoldClock()
     clearTickers()
+    holdEndsAtRef.current = null
+    holdClockRef.current = null
     setStage('paused')
     say(buildStatusPrompt('Okay, holding.', settings.spokenCues))
   }
@@ -244,7 +262,10 @@ export function Play() {
   }
 
   function finishCurrent(forced?: 'completed' | 'partial' | 'skipped') {
+    if (stageRef.current === 'running') syncHoldClock()
     clearTickers()
+    holdEndsAtRef.current = null
+    holdClockRef.current = null
     if (!phase) return
     const budgetMs = phase.seconds != null ? phase.seconds * 1000 : null
     const status = forced ?? classifyPhase(activeMsRef.current, budgetMs)
@@ -280,7 +301,10 @@ export function Play() {
   finishRef.current = finishCurrent
 
   function skip() {
+    if (stageRef.current === 'running') syncHoldClock()
     clearTickers()
+    holdEndsAtRef.current = null
+    holdClockRef.current = null
     if (!phase) return
     const budgetMs = phase.seconds != null ? phase.seconds * 1000 : null
     let status = classifyPhase(activeMsRef.current, budgetMs)
@@ -312,6 +336,8 @@ export function Play() {
 
   function back() {
     clearTickers()
+    holdEndsAtRef.current = null
+    holdClockRef.current = null
     if (index === 0) {
       setStage('ready')
       activeMsRef.current = 0
@@ -330,7 +356,11 @@ export function Play() {
 
   function adjust(deltaSec: number) {
     if (!phase || phase.seconds == null) return
-    setRemainingMs((prev) => Math.max(5000, (prev ?? phase.seconds! * 1000) + deltaSec * 1000))
+    const current =
+      stageRef.current === 'running' ? syncHoldClock() : remainingMs
+    const next = Math.max(5000, (current ?? phase.seconds * 1000) + deltaSec * 1000)
+    setRemainingMs(next)
+    if (stageRef.current === 'running') holdEndsAtRef.current = Date.now() + next
   }
 
   function completeSession(finalLog: PhaseLog[]) {
@@ -518,7 +548,10 @@ export function Play() {
           onClick={() => {
             const wasRunning = stage === 'running' || stage === 'getset'
             if (wasRunning) {
+              if (stage === 'running') syncHoldClock()
               clearTickers()
+              holdEndsAtRef.current = null
+              holdClockRef.current = null
               setStage('paused')
               setPausedForTutorial(true)
             } else {
@@ -636,7 +669,7 @@ export function Play() {
               : formatClock(remainingMs ?? (phase.seconds ?? 0) * 1000)}
         </div>
         <span className="muted" style={{ paddingBottom: '0.45rem' }}>
-          {stage === 'getset' ? 'Get set' : phase.kind === 'reps' ? 'Reps' : 'Hold'}
+          {stage === 'getset' ? 'Get set' : phase.kind === 'reps' ? 'Reps' : phase.target ? phase.target : 'Hold'}
         </span>
       </div>
 
