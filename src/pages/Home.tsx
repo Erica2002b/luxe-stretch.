@@ -2,10 +2,13 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useEffect, useMemo, useState } from 'react'
 import { activeStretchRoutines } from '../data/routines'
 import { evidencePrinciples, principleReferences, principlesDisclaimer } from '../data/principles'
+import { MY_ROUTINE_ID } from '../lib/customRoutine'
 import {
+  loadCustomRoutine,
   loadSession,
   loadSettings,
   needsBackupNudge,
+  sessionPlayPath,
   type ActiveSession,
 } from '../lib/storage'
 import { estimateDurationMs, formatMinutes } from '../lib/session'
@@ -14,11 +17,16 @@ export function Home() {
   const navigate = useNavigate()
   const [session, setSession] = useState<ActiveSession | null>(null)
   const [backupNudge, setBackupNudge] = useState(false)
+  const [customCount, setCustomCount] = useState(0)
+  const [customTitle, setCustomTitle] = useState('My routine')
   const settings = useMemo(() => loadSettings(), [])
 
   useEffect(() => {
     setSession(loadSession())
     setBackupNudge(needsBackupNudge())
+    const custom = loadCustomRoutine()
+    setCustomCount(custom?.exerciseIds.length ?? 0)
+    setCustomTitle(custom?.title || 'My routine')
   }, [])
 
   function startFresh(path: string) {
@@ -28,7 +36,7 @@ export function Home() {
         `You have an unfinished “${active.title}” session. Start something else and leave that one paused?`,
       )
       if (!ok) {
-        navigate(`/play?flow=${active.routineId}${active.modeId ? `&mode=${active.modeId}` : ''}`)
+        navigate(sessionPlayPath(active))
         return
       }
     }
@@ -65,7 +73,7 @@ export function Home() {
 
       {session ? (
         <Link
-          to={`/play?flow=${session.routineId}${session.modeId ? `&mode=${session.modeId}` : ''}`}
+          to={sessionPlayPath(session)}
           className="banner banner-resume"
         >
           Resume {session.title} · step {session.index + 1}
@@ -85,6 +93,39 @@ export function Home() {
           </p>
         </button>
       ) : null}
+
+      <section className="card" style={{ display: 'grid', gap: '0.65rem' }}>
+        <div>
+          <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>
+            Your own list
+          </p>
+          <h2 className="font-display" style={{ margin: '0.15rem 0 0', fontSize: '1.55rem', lineHeight: 1 }}>
+            {customTitle}
+          </h2>
+          <p className="muted" style={{ margin: '0.4rem 0 0', fontSize: '0.95rem' }}>
+            {customCount
+              ? `${customCount} saved ${customCount === 1 ? 'move' : 'moves'} from the full library. Pick which ones to do today.`
+              : 'Make a routine with any of your moves, then choose which ones to do that day.'}
+            {customCount
+              ? ` · ~${formatMinutes(estimateDurationMs(MY_ROUTINE_ID, settings))}`
+              : ''}
+          </p>
+        </div>
+        <div className="row">
+          {customCount ? (
+            <button type="button" className="btn btn-primary" onClick={() => startFresh('/my-routine?start=1')}>
+              Start or pick today
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className={customCount ? 'btn btn-secondary' : 'btn btn-primary'}
+            onClick={() => navigate('/my-routine')}
+          >
+            {customCount ? 'Edit moves' : 'Build my routine'}
+          </button>
+        </div>
+      </section>
 
       <div style={{ display: 'grid', gap: '0.55rem' }}>
         {featured.map((routine) => {
@@ -157,6 +198,7 @@ export function Home() {
         <Link to="/planner">Weekly plan</Link>
         <Link to="/progress">Progress</Link>
         <Link to="/history">History</Link>
+        <Link to="/my-routine">My routine</Link>
         <Link to="/library">Exercise library</Link>
         <Link to="/archive">Archive</Link>
         <Link to="/backup">Backup</Link>

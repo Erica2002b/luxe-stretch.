@@ -2,6 +2,7 @@ import { Navigate, Route, Routes, useSearchParams } from 'react-router-dom'
 import { useEffect } from 'react'
 import { Home } from './pages/Home'
 import { Setup } from './pages/Setup'
+import { MyRoutine } from './pages/MyRoutine'
 import { Play } from './pages/Play'
 import { History } from './pages/History'
 import { Backup } from './pages/Backup'
@@ -57,6 +58,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<HomeWithToast />} />
       <Route path="/setup" element={<Setup />} />
+      <Route path="/my-routine" element={<MyRoutine />} />
       <Route path="/play" element={<Play />} />
       <Route path="/history" element={<History />} />
       <Route path="/backup" element={<Backup />} />

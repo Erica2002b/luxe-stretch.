@@ -1,6 +1,6 @@
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { routineById } from '../data/routines'
+import { getRoutine, MY_ROUTINE_ID } from '../lib/customRoutine'
 import {
   buildPhases,
   classifyPhase,
@@ -46,7 +46,7 @@ export function Play() {
     [params],
   )
   const easy = params.get('pace') === 'easy'
-  const routine = routineById.get(flow)
+  const routine = getRoutine(flow)
   const settings = useMemo(() => loadSettings(), [])
 
   const phases = useMemo(
@@ -473,7 +473,7 @@ export function Play() {
     return (
       <main className="app-shell">
         <p>No movements selected.</p>
-        <Link to={`/setup?kind=${flow}`}>Back to setup</Link>
+        <Link to={flow === MY_ROUTINE_ID ? '/my-routine' : `/setup?kind=${flow}`}>Back to setup</Link>
       </main>
     )
   }

@@ -1,3 +1,4 @@
+import { exerciseById } from '../data/exercises/catalog'
 import type {
   ExerciseBaseline,
   ProgressMeasurement,
@@ -70,6 +71,11 @@ export type HistoryEntry = {
   nextDayRecovery?: 'good' | 'sore' | 'worse' | 'unknown'
 }
 
+export type CustomRoutine = {
+  title: string
+  exerciseIds: string[]
+}
+
 export type AppData = {
   version: 3
   settings: Settings
@@ -80,6 +86,7 @@ export type AppData = {
   archivedNoticeSeen: boolean
   migratedFrom?: string
   lastBackupAt: number | null
+  customRoutine: CustomRoutine | null
 }
 
 export const defaultSettings: Settings = {
@@ -113,6 +120,7 @@ export const defaultData: AppData = {
   measurements: [],
   archivedNoticeSeen: false,
   lastBackupAt: null,
+  customRoutine: null,
 }
 
 function readJson<T>(key: string, fallback: T): T {
@@ -180,6 +188,19 @@ function normalizeWeekPlan(plan: unknown): string[] {
   )
 }
 
+function normalizeCustomRoutine(value: CustomRoutine | null | undefined): CustomRoutine | null {
+  if (!value || typeof value !== 'object') return null
+  const title = typeof value.title === 'string' && value.title.trim() ? value.title.trim().slice(0, 60) : 'My routine'
+  const seen = new Set<string>()
+  const exerciseIds: string[] = []
+  for (const id of Array.isArray(value.exerciseIds) ? value.exerciseIds : []) {
+    if (typeof id !== 'string' || seen.has(id) || !exerciseById.has(id)) continue
+    seen.add(id)
+    exerciseIds.push(id)
+  }
+  return { title, exerciseIds }
+}
+
 function withSettingsDefaults(data: AppData): AppData {
   return {
     ...data,
@@ -189,6 +210,7 @@ function withSettingsDefaults(data: AppData): AppData {
       spokenCues: normalizeSpokenCues(data.settings?.spokenCues),
       weekPlan: normalizeWeekPlan(data.settings?.weekPlan),
     },
+    customRoutine: normalizeCustomRoutine(data.customRoutine),
   }
 }
 
@@ -266,6 +288,21 @@ export function loadSettings(): Settings {
 
 export function saveSettings(settings: Settings) {
   updateData({ settings })
+}
+
+export function loadCustomRoutine(): CustomRoutine | null {
+  return loadData().customRoutine
+}
+
+export function saveCustomRoutine(customRoutine: CustomRoutine | null) {
+  updateData({ customRoutine: normalizeCustomRoutine(customRoutine) })
+}
+
+export function sessionPlayPath(session: Pick<ActiveSession, 'routineId' | 'modeId' | 'picks'>) {
+  const qs = new URLSearchParams({ flow: session.routineId })
+  if (session.modeId) qs.set('mode', session.modeId)
+  if (session.picks?.length) qs.set('picks', session.picks.join(','))
+  return `/play?${qs.toString()}`
 }
 
 export function loadSession(): ActiveSession | null {
@@ -347,7 +384,7 @@ export function importBackup(payload: BackupPayload) {
   if (!payload || payload.version !== 3 || !payload.data) {
     throw new Error('This backup file is not a Luxe Stretch V3 backup.')
   }
-  saveData(payload.data)
+  saveData(withSettingsDefaults(payload.data))
   markBackupNow()
 }
 

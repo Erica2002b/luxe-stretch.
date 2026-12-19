@@ -1,6 +1,6 @@
 import { exerciseById } from '../data/exercises/catalog'
 import { BODY_POSITION_LABEL, positionForExercise, positionRank } from '../data/positions'
-import { routineById } from '../data/routines'
+import { getRoutine, MY_ROUTINE_ID } from './customRoutine'
 import { tutorialById } from '../data/tutorials/registry'
 import type { ExerciseDose, SideKey } from '../data/types'
 import type { PhaseLog, PhaseLogStatus, Settings } from './storage'
@@ -62,7 +62,7 @@ export function buildPhases(
   settings: Settings,
   options: { picks?: string[]; modeId?: string; easy?: boolean } = {},
 ): Phase[] {
-  const routine = routineById.get(routineId)
+  const routine = getRoutine(routineId)
   if (!routine) return []
 
   let items = routine.items
@@ -86,7 +86,11 @@ export function buildPhases(
 
   for (const item of orderedItems) {
     if (item.optional && !pickSet?.has(item.exerciseId)) continue
-    if (pickSet && (routineId === 'after-pole' || routineId === 'gentle-back') && !pickSet.has(item.exerciseId)) {
+    if (
+      pickSet &&
+      (routineId === 'after-pole' || routineId === 'gentle-back' || routineId === MY_ROUTINE_ID) &&
+      !pickSet.has(item.exerciseId)
+    ) {
       continue
     }
 

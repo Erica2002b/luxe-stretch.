@@ -2,7 +2,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMemo, useState } from 'react'
 import { routineById } from '../data/routines'
 import { exerciseById } from '../data/exercises/catalog'
-import { appendHistory, loadSession, saveSession } from '../lib/storage'
+import { appendHistory, loadSession, saveSession, sessionPlayPath } from '../lib/storage'
 
 function Toggle({
   on,
@@ -78,7 +78,7 @@ export function Setup() {
         `You have an unfinished “${active.title}” session. Start this one and leave that one paused?`,
       )
       if (!ok) {
-        navigate(`/play?flow=${active.routineId}`)
+        navigate(sessionPlayPath(active))
         return
       }
     }
