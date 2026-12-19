@@ -30,6 +30,7 @@ function parseVoiceCommand(raw) {
     { phrase: /\b(repeat|again|redo)\b/, command: 'repeat' },
     { phrase: /\b(help|how|form)\b/, command: 'help' },
     { phrase: /\b(end(\s+session)?|finish|done for now|stop session)\b/, command: 'end' },
+    { phrase: /\b(done|finished)\b/, command: 'next' },
     { phrase: /\bstop\b/, command: 'pause' },
   ]
   const transcript = raw.toLowerCase().replace(/[^\w\s']/g, ' ').replace(/\s+/g, ' ').trim()
@@ -42,6 +43,7 @@ const voiceCases = [
   ["what's next", 'next'],
   ['skip this', 'skip'],
   ['pause', 'pause'],
+  ['done', 'next'],
   ['stop', 'pause'],
   ['end session', 'end'],
   ['hello there', null],

@@ -731,13 +731,13 @@ export function Play() {
         onClick={() => {
           // Soft re-arm first; full recreate only if still idle.
           rearmVoice()
-          if (voiceStatus.toLowerCase().includes('idle') || voiceStatus.toLowerCase().includes('unavailable')) {
+          if (/idle|paused|unavailable|permission/i.test(voiceStatus)) {
             setVoiceEpoch((n) => n + 1)
           }
         }}
       >
         {voiceStatus}
-        {heard ? ` · Heard: ${heard}` : ' · Say next, pause, skip, back, start'}
+        {heard ? ` · Heard: ${heard}` : ' · Say next, pause, done, skip, back, start'}
       </button>
 
       {helpOpen ? (
