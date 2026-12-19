@@ -51,7 +51,7 @@ function resolveSeconds(dose: ExerciseDose, exerciseId: string, side: SideKey): 
 export function buildPhases(
   routineId: string,
   settings: Settings,
-  options: { picks?: string[]; modeId?: string } = {},
+  options: { picks?: string[]; modeId?: string; easy?: boolean } = {},
 ): Phase[] {
   const routine = routineById.get(routineId)
   if (!routine) return []
@@ -65,23 +65,19 @@ export function buildPhases(
   const pickSet = options.picks?.length ? new Set(options.picks) : null
   const phases: Phase[] = []
 
-  const orderedItems = items
-    .map((entry, index) => ({ entry, index }))
-    .sort((a, b) => {
-      const rank = positionRank(a.entry.exerciseId) - positionRank(b.entry.exerciseId)
-      return rank !== 0 ? rank : a.index - b.index
-    })
-    .map((row) => row.entry)
+  const orderedItems = routine.preserveOrder
+    ? items
+    : items
+        .map((entry, index) => ({ entry, index }))
+        .sort((a, b) => {
+          const rank = positionRank(a.entry.exerciseId) - positionRank(b.entry.exerciseId)
+          return rank !== 0 ? rank : a.index - b.index
+        })
+        .map((row) => row.entry)
 
   for (const item of orderedItems) {
-    if (pickSet) {
-      if (!pickSet.has(item.exerciseId)) {
-        // Optional daily extras (e.g. upper trap) stay out unless picked.
-        // After-pole / gentle-back only include explicit picks.
-        if (item.optional || routineId === 'after-pole' || routineId === 'gentle-back') continue
-      }
-    } else if (item.optional && (routineId === 'daily-full-body' || routineId === 'pole-shoulder')) {
-      // Optional catalog extras are off by default unless the user opts in via picks.
+    if (item.optional && !pickSet?.has(item.exerciseId)) continue
+    if (pickSet && (routineId === 'after-pole' || routineId === 'gentle-back') && !pickSet.has(item.exerciseId)) {
       continue
     }
 
@@ -89,6 +85,12 @@ export function buildPhases(
     if (!exercise) continue
 
     const dose = mergeDose(exercise.dose, item.doseOverride)
+    if (options.easy) {
+      if (dose.kind === 'hold' || dose.kind === 'warmup') dose.rounds = 1
+      if (dose.kind === 'reps' && dose.target) {
+        dose.target = dose.target.replace(/\d+/, (n) => String(Math.max(1, Math.round(Number(n) / 2))))
+      }
+    }
     const sideOrder: SideKey[] = dose.sides
       ? settings.leftFirst
         ? ['left', 'right']
@@ -123,17 +125,21 @@ export function buildPhases(
           seconds: dose.kind === 'reps' ? null : seconds,
           target: dose.kind === 'reps' ? dose.target : undefined,
           exercise: dose.kind === 'hold' && !dose.warmup,
-          cue: exercise.alignmentCues.slice(0, 2).join('. ') + '.',
+          cue: exercise.alignmentCues.slice(0, 3).join('. ') + '.',
           avoid: exercise.commonMistakes[0] ? `Avoid: ${exercise.commonMistakes[0]}` : '',
           help: `${exercise.setup} ${exercise.movement}`,
           expectedFeel: exercise.expectedFeel,
           photo: exercise.photo,
           watch: exercise.tutorialUrl || undefined,
           watchLabel: exercise.watchLabel,
-          watchEmbed: tutorial?.embedUrl,
-          watchProvider: tutorial?.videoProvider ?? exercise.tutorialProvider,
-          watchStartSeconds: tutorial?.startSeconds,
-          watchPlayback: tutorial?.playbackType,
+          watchEmbed: /youtube\.com|youtu\.be/.test(exercise.tutorialUrl) ? tutorial?.embedUrl : undefined,
+          watchProvider: exercise.tutorialProvider,
+          watchStartSeconds: /youtube\.com|youtu\.be/.test(exercise.tutorialUrl) ? tutorial?.startSeconds : 0,
+          watchPlayback: /youtube\.com|youtu\.be/.test(exercise.tutorialUrl)
+            ? 'youtube-embed'
+            : exercise.tutorialUrl
+              ? 'external-page'
+              : 'none',
           note: exercise.imageNotes,
           primaryTarget: exercise.primaryTarget,
         })
@@ -147,7 +153,7 @@ export function buildPhases(
 export function estimateDurationMs(
   routineId: string,
   settings: Settings,
-  options: { picks?: string[]; modeId?: string } = {},
+  options: { picks?: string[]; modeId?: string; easy?: boolean } = {},
 ) {
   const phases = buildPhases(routineId, settings, options)
   const transition = settings.transitionSec * 1000

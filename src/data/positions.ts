@@ -95,6 +95,49 @@ export const exerciseBodyPosition: Record<string, BodyPosition> = {
 
   'sphinx-prone': 'prone',
   'back-mobility-nhs': 'supine',
+
+  'standing-arm-circles': 'standing',
+  'cossack-prep': 'standing',
+  'finger-opens': 'standing',
+  'shoulder-wall-slides': 'standing',
+  'wall-scap-glides': 'standing',
+  'scapular-pulls-feet': 'standing',
+  'calf-raises': 'standing',
+  'grounded-climb-prep': 'standing',
+  'heels-prep': 'standing',
+  'grounded-pole-row': 'standing',
+
+  'gentle-cat-neutral': 'kneeling',
+  'gentle-hip-rock-back': 'kneeling',
+  'frog-rock-backs': 'kneeling',
+  'wrist-rocks': 'kneeling',
+  'bird-dog-slides': 'kneeling',
+
+  'ninety-ninety-hinge': 'seated',
+  'seated-point-flex': 'seated',
+  'pole-sit-squeeze': 'seated',
+  'seated-straddle-lifts': 'seated',
+  'seated-pike-compression': 'seated',
+  'easy-straddle-hinge': 'seated',
+
+  'side-lying-circles': 'sidelying',
+  'side-plank-knees': 'sidelying',
+  'inner-thigh-raises': 'sidelying',
+  'side-lying-leg-raises': 'sidelying',
+
+  'low-fan-kick': 'supine',
+  'relaxed-breathing': 'supine',
+  'heel-slides': 'supine',
+  'glute-bridge': 'supine',
+  'supine-straddle-open-close': 'supine',
+  'freestyle-combination': 'supine',
+  'dead-bug': 'supine',
+  'supine-fan-kick': 'supine',
+
+  'pointed-extensions': 'prone',
+  'bicycle-legs': 'prone',
+  'middle-split-prep': 'standing',
+  'front-split-prep': 'kneeling',
 }
 
 export function positionForExercise(id: string): BodyPosition {

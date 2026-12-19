@@ -25,6 +25,13 @@ import {
   type VoiceCommand,
   type VoiceListener,
 } from '../lib/voice'
+import {
+  buildComingUpPrompt,
+  buildHoldPrompt,
+  buildRepsPrompt,
+  buildSetupPrompt,
+  buildStatusPrompt,
+} from '../lib/speakCues'
 import { resolveEmbedUrl } from '../data/tutorials/types'
 
 type Stage = 'ready' | 'getset' | 'running' | 'paused' | 'reps' | 'done'
@@ -38,12 +45,13 @@ export function Play() {
     () => (params.get('picks') ? params.get('picks')!.split(',').filter(Boolean) : undefined),
     [params],
   )
+  const easy = params.get('pace') === 'easy'
   const routine = routineById.get(flow)
   const settings = useMemo(() => loadSettings(), [])
 
   const phases = useMemo(
-    () => buildPhases(flow, settings, { picks, modeId }),
-    [flow, settings, picks, modeId],
+    () => buildPhases(flow, settings, { picks, modeId, easy }),
+    [flow, settings, picks, modeId, easy],
   )
 
   const [index, setIndex] = useState(0)
@@ -67,6 +75,7 @@ export function Play() {
   const finishRef = useRef<(forced?: 'completed' | 'partial' | 'skipped') => void>(() => {})
   const voiceHandlerRef = useRef<(command: VoiceCommand) => void>(() => {})
   const voiceListenerRef = useRef<VoiceListener | null>(null)
+  const formAnnouncedRef = useRef<string | null>(null)
   const stageRef = useRef<Stage>(stage)
   const phase = phases[index] as Phase | undefined
   const nextPhase = phases[index + 1] as Phase | undefined
@@ -75,6 +84,11 @@ export function Play() {
   /** Chrome often drops recognition after a tap + TTS — re-arm from the gesture. */
   function rearmVoice() {
     voiceListenerRef.current?.nudge()
+  }
+
+  function say(text: string | null) {
+    if (!text) return
+    speak(text, settings.voiceEnabled)
   }
 
   useEffect(() => {
@@ -159,8 +173,14 @@ export function Play() {
     clearTickers()
     const budget = remainingMs ?? phase.seconds * 1000
     setRemainingMs(budget)
+    const resuming = stageRef.current === 'paused'
     setStage('running')
-    speak(`${phase.moveName}. ${phase.label}.`, settings.voiceEnabled)
+    if (resuming) {
+      say(buildStatusPrompt('Holding.', settings.spokenCues))
+    } else if (formAnnouncedRef.current !== phase.id) {
+      say(buildHoldPrompt(phase, settings.spokenCues))
+      formAnnouncedRef.current = phase.id
+    }
     tickRef.current = window.setInterval(() => {
       activeMsRef.current += 250
       setRemainingMs((prev) => {
@@ -182,10 +202,12 @@ export function Play() {
     setEndConfirm(false)
     setRestored(false)
     activeMsRef.current = 0
+    formAnnouncedRef.current = null
 
     if (phase.kind === 'reps') {
       setStage('reps')
-      speak(`${phase.moveName}. ${phase.target}. Confirm when ready.`, settings.voiceEnabled)
+      say(buildRepsPrompt(phase, settings.spokenCues))
+      formAnnouncedRef.current = phase.id
       return
     }
 
@@ -193,7 +215,8 @@ export function Play() {
       clearTickers()
       setStage('getset')
       setGetSetLeft(settings.getSet)
-      speak(`Get ready. ${settings.getSet}.`, settings.voiceEnabled)
+      say(buildSetupPrompt(phase, settings.spokenCues))
+      formAnnouncedRef.current = phase.id
       let left = settings.getSet
       getSetRef.current = window.setInterval(() => {
         left -= 1
@@ -212,7 +235,7 @@ export function Play() {
   function pause() {
     clearTickers()
     setStage('paused')
-    speak('Okay, holding.', settings.voiceEnabled)
+    say(buildStatusPrompt('Okay, holding.', settings.spokenCues))
   }
 
   function resume() {
@@ -250,7 +273,8 @@ export function Play() {
     setIndex(index + 1)
     setStage('ready')
     setRemainingMs(upcoming.seconds != null ? upcoming.seconds * 1000 : null)
-    speak(`Coming up. ${upcoming.moveName}.`, settings.voiceEnabled)
+    formAnnouncedRef.current = null
+    say(buildComingUpPrompt(upcoming, settings.spokenCues))
   }
 
   finishRef.current = finishCurrent
@@ -283,6 +307,7 @@ export function Play() {
     setIndex(index + 1)
     setStage('ready')
     setRemainingMs(upcoming.seconds != null ? upcoming.seconds * 1000 : null)
+    formAnnouncedRef.current = null
   }
 
   function back() {
@@ -290,6 +315,7 @@ export function Play() {
     if (index === 0) {
       setStage('ready')
       activeMsRef.current = 0
+      formAnnouncedRef.current = null
       if (phase?.seconds != null) setRemainingMs(phase.seconds * 1000)
       return
     }
@@ -299,6 +325,7 @@ export function Play() {
     setStage('ready')
     setRemainingMs(prevPhase.seconds != null ? prevPhase.seconds * 1000 : null)
     activeMsRef.current = 0
+    formAnnouncedRef.current = null
   }
 
   function adjust(deltaSec: number) {
@@ -323,7 +350,7 @@ export function Play() {
     saveSession(null)
     setLog(finalLog)
     setStage('done')
-    speak('Session saved.', settings.voiceEnabled)
+    say(buildStatusPrompt('Session saved.', settings.spokenCues))
   }
 
   function endNow() {
@@ -391,6 +418,7 @@ export function Play() {
       activeMsRef.current = 0
       if (phase?.seconds != null) setRemainingMs(phase.seconds * 1000)
       setStage('ready')
+      formAnnouncedRef.current = null
       return
     }
     if (command === 'help') {

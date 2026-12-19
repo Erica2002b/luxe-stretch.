@@ -19,13 +19,13 @@ import type { ExerciseBaseline, ProgressionStage, SideKey } from '../data/types'
 import { exerciseById } from '../data/exercises/catalog'
 
 const PRIORITY_IDS = [
-  'front-split-supported',
   'half-split-supported',
-  'middle-split-supported',
-  'seated-straddle',
   'pancake-straddle',
+  'frog-adductor',
   'hip-flexor-half-kneeling',
-  'hamstring-supine',
+  'straddle-side-reach',
+  'ninety-ninety-hinge',
+  'figure-four-supine',
 ]
 
 export function ProgressPage() {
@@ -36,7 +36,7 @@ export function ProgressPage() {
   const settings = useMemo(() => loadSettings(), [])
 
   const [form, setForm] = useState({
-    exerciseId: 'front-split-supported',
+    exerciseId: 'half-split-supported',
     side: 'right' as SideKey,
     note: '',
     supportHeightCm: '',

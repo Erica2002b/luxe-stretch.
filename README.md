@@ -17,17 +17,18 @@ Intermediate progressive flexibility system for pole — stretch and mobility fo
 
 Passive flexibility and active control are different abilities. Conditioning programs stay archived separately.
 
-## Primary routines
+## Current routines
 
-- Daily Full-Body Flexibility  
-- Front-Split Progression  
-- Middle-Split Progression  
-- Straddle & Pancake Progression  
-- Pole Shoulder & Upper-Body Mobility  
-- Before-Pole Dynamic Mobility (pole / floorwork / heels / mixed)  
-- After-Pole Stretching (optional modules)  
-- Gentle Back & Sore-Day Mobility  
-- **Quick Stretch** (renamed from Everyday stretch)
+- Daily Mobility  
+- Quick Daily  
+- Before Pole, with optional climb, heels, pole-sit, or floorwork focus  
+- After Pole  
+- Back Discomfort, with an optional finish  
+- Floorwork  
+- Strength A + Mobility  
+- Strength B + Mobility  
+
+Previous V3 progressions remain in Archive so saved sessions still open.
 
 ## Also included
 

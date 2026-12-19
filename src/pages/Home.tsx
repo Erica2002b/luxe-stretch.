@@ -35,15 +35,15 @@ export function Home() {
     navigate(path)
   }
 
-  const primary = activeStretchRoutines.filter((r) => r.category === 'primary')
   const quick = activeStretchRoutines.find((r) => r.id === 'quick-stretch')
+  const featured = activeStretchRoutines.filter((r) => r.category === 'primary')
 
   return (
     <main className="app-shell">
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem' }}>
         <div>
           <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>
-            Intermediate progressive flexibility
+            Crystal’s current routines
           </p>
           <h1 className="brand">Luxe Stretch</h1>
         </div>
@@ -53,8 +53,8 @@ export function Home() {
       </header>
 
       <p style={{ margin: 0 }}>
-        Structured stretch and mobility for the flexibility you already have — not another beginner reset.
-        Routines stay standing first, then knees, seat, side, and back so you are not hopping up and down.
+        Daily mobility, quick daily, before and after pole, back discomfort, floorwork, and strength A/B.
+        Each routine follows the card order, with the same timers, voice, and form cues.
       </p>
 
       {backupNudge ? (
@@ -79,7 +79,7 @@ export function Home() {
           onClick={() => startFresh('/play?flow=quick-stretch')}
           style={{ border: 0, textAlign: 'left', width: '100%' }}
         >
-          <h2>Quick Stretch</h2>
+          <h2>Quick Daily</h2>
           <p>
             {quick.line} · ~{formatMinutes(estimateDurationMs(quick.id, settings))}
           </p>
@@ -87,8 +87,14 @@ export function Home() {
       ) : null}
 
       <div style={{ display: 'grid', gap: '0.55rem' }}>
-        {primary.map((routine) => {
-          const needsSetup = Boolean(routine.modes?.length) || routine.id === 'after-pole' || routine.id === 'gentle-back'
+        {featured.map((routine) => {
+          const needsSetup =
+            Boolean(routine.modes?.length) ||
+            routine.id === 'back-discomfort' ||
+            routine.id === 'daily-mobility' ||
+            routine.id === 'strength-a' ||
+            routine.id === 'strength-b' ||
+            false
           const to = needsSetup ? `/setup?kind=${routine.id}` : `/play?flow=${routine.id}`
           const est = formatMinutes(estimateDurationMs(routine.id, settings, { modeId: routine.modes?.[0]?.id }))
           return (
@@ -109,6 +115,20 @@ export function Home() {
           )
         })}
       </div>
+
+      <button
+        type="button"
+        className="card card-link"
+        onClick={() => startFresh('/play?flow=stretch-swaps')}
+        style={{ textAlign: 'left', width: '100%' }}
+      >
+        <p className="font-display" style={{ margin: 0, fontSize: '1.4rem', lineHeight: 1 }}>
+          Stretch Swaps
+        </p>
+        <p className="muted" style={{ margin: '0.35rem 0 0', fontSize: '0.95rem' }}>
+          Optional replacements for a similar stretch.
+        </p>
+      </button>
 
       <details className="card">
         <summary className="font-display" style={{ fontSize: '1.25rem', cursor: 'pointer' }}>

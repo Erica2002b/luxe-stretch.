@@ -7,13 +7,13 @@ import { loadData, loadHistory, saveSettings, type Settings } from '../lib/stora
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 const DEFAULT_FOCUS = [
-  'Front-split progression',
-  'Daily mobility / optional upper body',
-  'Middle splits + selected pancake work',
-  'Daily mobility or pole prep',
-  'Daily mobility or recovery',
-  'Alternating priority session',
-  'Gentle recovery or rest',
+  'Strength A with mobility',
+  'Before Pole, practice, then After Pole',
+  'Daily Mobility, easy pace',
+  'Strength B with mobility',
+  'Before Pole, practice, then After Pole',
+  'Daily Mobility, easy pace',
+  'Rest, or Back Discomfort if stiff',
 ]
 
 export function Planner() {
@@ -36,7 +36,7 @@ export function Planner() {
   }
 
   const saturdayId =
-    settings.saturdayTrack === 'A' ? 'front-split' : 'straddle-pancake'
+    settings.saturdayTrack === 'A' ? 'floorwork' : 'before-pole'
 
   return (
     <main className="app-shell">
@@ -47,7 +47,7 @@ export function Planner() {
         Weekly plan
       </h1>
       <p style={{ margin: 0 }}>
-        Default three focused lower-body days with easy days between. Avoid stacking demanding overlapping sessions on consecutive days.
+        Monday is Strength A and Thursday is Strength B. Tuesday and Friday are pole days. Wednesday and Saturday are easy daily mobility. Sunday is rest.
       </p>
 
       <section className="card">
@@ -93,7 +93,7 @@ export function Planner() {
         <span>
           <strong>Saturday track</strong>
           <span className="muted" style={{ display: 'block', fontSize: '0.92rem' }}>
-            Week A front splits · Week B straddle & pancake
+            Week A floorwork · Week B before pole
           </span>
         </span>
         <select
@@ -101,7 +101,7 @@ export function Planner() {
           onChange={(e) => {
             const saturdayTrack = e.target.value as 'A' | 'B'
             const weekPlan = settings.weekPlan.slice()
-            weekPlan[5] = saturdayTrack === 'A' ? 'front-split' : 'straddle-pancake'
+            weekPlan[5] = saturdayTrack === 'A' ? 'floorwork' : 'before-pole'
             update({ saturdayTrack, weekPlan })
           }}
           style={{ minHeight: '2.75rem', borderRadius: '0.75rem', border: '1px solid var(--line)', background: 'var(--paper)' }}
@@ -113,7 +113,7 @@ export function Planner() {
 
       <div style={{ display: 'grid', gap: '0.55rem' }}>
         {DAYS.map((day, index) => {
-          const id = index === 5 ? saturdayId : settings.weekPlan[index] ?? 'daily-full-body'
+          const id = index === 5 ? saturdayId : settings.weekPlan[index] ?? 'daily-mobility'
           const routine = routineById.get(id)
           return (
             <article key={day} className="card">
@@ -134,15 +134,14 @@ export function Planner() {
                 }}
               >
                 {[
-                  'front-split',
-                  'middle-split',
-                  'straddle-pancake',
-                  'daily-full-body',
-                  'pole-shoulder',
+                  'daily-mobility',
+                  'quick-stretch',
                   'before-pole',
                   'after-pole',
-                  'gentle-back',
-                  'quick-stretch',
+                  'back-discomfort',
+                  'floorwork',
+                  'strength-a',
+                  'strength-b',
                   'rest',
                 ].map((opt) => (
                   <option key={opt} value={opt}>
@@ -161,7 +160,7 @@ export function Planner() {
       </div>
 
       <p className="muted" style={{ margin: 0, fontSize: '0.92rem' }}>
-        When combining middle-split and pancake work, pick a reduced set from each rather than stacking both full routines. Heavy pole, floorwork, and filming days count toward recovery decisions.
+        Strength days already include daily mobility. Keep back-discomfort days easy, and do not stack both strength sessions back to back.
       </p>
     </main>
   )

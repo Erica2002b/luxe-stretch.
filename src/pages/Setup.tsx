@@ -40,6 +40,8 @@ export function Setup() {
 
   const [modeId, setModeId] = useState(routine?.modes?.[0]?.id ?? '')
   const [picked, setPicked] = useState<string[]>([])
+  const [easyPace, setEasyPace] = useState(false)
+  const splitStyle = kind === 'daily-mobility' || kind === 'strength-a' || kind === 'strength-b'
 
   const mode = useMemo(
     () => routine?.modes?.find((m) => m.id === modeId) ?? routine?.modes?.[0],
@@ -48,7 +50,16 @@ export function Setup() {
 
   const selectable = useMemo(() => {
     const items = mode?.items ?? routine?.items ?? []
-    return items.filter((i) => i.optional || kind === 'after-pole' || kind === 'gentle-back')
+    return items.filter(
+      (i) =>
+        i.optional ||
+        kind === 'after-pole' ||
+        kind === 'gentle-back' ||
+        kind === 'back-discomfort' ||
+        kind === 'daily-mobility' ||
+        kind === 'strength-a' ||
+        kind === 'strength-b',
+    )
   }, [mode, routine, kind])
 
   if (!routine) {
@@ -98,7 +109,7 @@ export function Setup() {
 
   const showModePicker = Boolean(routine.modes?.length)
   const afterStyle = kind === 'after-pole'
-  const gentleStyle = kind === 'gentle-back'
+  const gentleStyle = kind === 'gentle-back' || kind === 'back-discomfort'
 
   return (
     <main className="app-shell">
@@ -131,12 +142,18 @@ export function Setup() {
         </div>
       ) : null}
 
-      {(afterStyle || gentleStyle) && mode ? (
+      {(afterStyle || gentleStyle) && (mode || routine.items.length) ? (
         <>
           <p style={{ margin: 0, fontWeight: 700 }}>
-            {afterStyle ? 'Select modules / stretches to include' : 'Optional movements — only what feels good'}
+            {afterStyle
+              ? 'Select modules / stretches to include'
+              : kind === 'back-discomfort'
+                ? 'Optional finish — only if the earlier moves felt comfortable'
+                : 'Optional movements — only what feels good'}
           </p>
-          {mode.items.map((entry) => {
+          {(mode?.items ?? routine.items)
+            .filter((entry) => kind !== 'back-discomfort' || entry.optional)
+            .map((entry) => {
             const ex = exerciseById.get(entry.exerciseId)
             if (!ex) return null
             const on = picked.includes(entry.exerciseId)
@@ -159,6 +176,40 @@ export function Setup() {
         </>
       ) : null}
 
+      {splitStyle ? (
+        <>
+          <Toggle
+            on={easyPace}
+            title="Easy day"
+            body="Halve the repetitions and do one hold."
+            onToggle={() => setEasyPace((v) => !v)}
+          />
+          <p style={{ margin: 0, fontWeight: 700 }}>Optional split preparation</p>
+          {selectable
+            .filter((entry) => entry.optional)
+            .map((entry) => {
+              const ex = exerciseById.get(entry.exerciseId)
+              if (!ex) return null
+              const on = picked.includes(entry.exerciseId)
+              return (
+                <Toggle
+                  key={entry.exerciseId}
+                  on={on}
+                  title={ex.name}
+                  body={entry.exerciseId === 'middle-split-prep' ? 'Use after the cross-body shoulder stretch.' : 'Use after the half split.'}
+                  onToggle={() =>
+                    setPicked((list) =>
+                      list.includes(entry.exerciseId)
+                        ? list.filter((id) => id !== entry.exerciseId)
+                        : [...list, entry.exerciseId],
+                    )
+                  }
+                />
+              )
+            })}
+        </>
+      ) : null}
+
       {kind === 'before-pole' ? (
         <p className="card muted" style={{ margin: 0 }}>
           Dynamic mobility alone does not replace movement-specific preparation and gradual skill rehearsal before demanding pole activity.
@@ -175,26 +226,28 @@ export function Setup() {
         type="button"
         className="btn btn-primary"
         style={{ width: '100%', minHeight: '3.3rem' }}
-        disabled={(afterStyle || gentleStyle) && picked.length === 0 && modeId !== 'sore-day'}
+        disabled={afterStyle && picked.length === 0}
         onClick={() => {
           if (afterStyle || gentleStyle) {
             const picks =
               gentleStyle && modeId === 'sore-day' && picked.length === 0
                 ? (mode?.items.filter((i) => !i.optional).map((i) => i.exerciseId) ?? ['easy-walk'])
                 : picked
-            if ((afterStyle || (gentleStyle && modeId === 'lower-back')) && picks.length === 0) return
+            if (afterStyle && picks.length === 0) return
             goPlay(kind, {
               mode: modeId || undefined,
               picks: picks.length ? picks.join(',') : undefined,
             })
             return
           }
-          goPlay(kind, { mode: modeId || undefined })
+          goPlay(kind, {
+            mode: modeId || undefined,
+            picks: picked.length ? picked.join(',') : undefined,
+            pace: easyPace ? 'easy' : undefined,
+          })
         }}
       >
-        {(afterStyle || (gentleStyle && modeId === 'lower-back')) && picked.length === 0
-          ? 'Pick at least one'
-          : 'Start'}
+        {afterStyle && picked.length === 0 ? 'Pick at least one' : 'Start'}
       </button>
 
       {selectable.length === 0 && !afterStyle && !gentleStyle ? (

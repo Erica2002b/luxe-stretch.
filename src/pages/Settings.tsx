@@ -90,6 +90,25 @@ export function SettingsPage() {
 
       <label className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem' }}>
         <span>
+          <strong>Spoken form cues</strong>
+          <span className="muted" style={{ display: 'block', fontSize: '0.92rem' }}>
+            Full coaching, name and side only, or silence. Commands still work.
+          </span>
+        </span>
+        <select
+          value={settings.spokenCues}
+          disabled={!settings.voiceEnabled}
+          onChange={(e) => update({ spokenCues: e.target.value as Settings['spokenCues'] })}
+          style={selectStyle}
+        >
+          <option value="full">Full</option>
+          <option value="minimal">Minimal</option>
+          <option value="off">Off</option>
+        </select>
+      </label>
+
+      <label className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem' }}>
+        <span>
           <strong>Paced rep mode</strong>
           <span className="muted" style={{ display: 'block', fontSize: '0.92rem' }}>
             Reserved for future auto-paced reps. Off means you confirm Done for reps.

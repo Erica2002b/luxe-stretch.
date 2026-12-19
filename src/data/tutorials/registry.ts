@@ -680,7 +680,7 @@ export const tutorialRegistry: TutorialEntry[] = [
   },
   {
     movementId: 'pre-walk',
-    movementName: 'Pre-pole walk or dance',
+    movementName: 'Brisk marching',
     tutorialUrl: 'https://www.nhs.uk/live-well/exercise/how-to-warm-up-before-exercising/',
     videoProvider: 'NHS',
     instructorOrOrg: 'NHS',
@@ -691,8 +691,8 @@ export const tutorialRegistry: TutorialEntry[] = [
     formVerificationStatus: 'video_visually_verified',
     mobilePlaybackStatus: 'assumed',
     verificationDate: '2026-12-15',
-    formCues: ['Low-intensity warm-up', 'Build heat gradually', 'Keep it easy before pole'],
-    commonMistakes: ['Hard tricks before warm-up', 'Static oversplits cold'],
+    formCues: ['Opposite arm swings with each knee lift', 'Start low', 'Build the pace gradually'],
+    commonMistakes: ['Starting leg swings before you feel warm'],
     notes: 'Prefer a dedicated free low-intensity pole warm-up when a playable short is confirmed; NHS warm-up used as free interim.',
   },
   yt('-cDrDCO6gco', 0, {

@@ -11,7 +11,7 @@ export function Archive() {
         Archive
       </h1>
       <p style={{ margin: 0 }}>
-        Older stretch guides are archived, not deleted. Conditioning and pole strength cards stay separate from the flexibility progression system.
+        The previous V3 progressions stay here so old sessions and history still open. The current cards are on Home.
       </p>
 
       <h2 className="font-display" style={{ margin: '0.5rem 0 0', fontSize: '1.5rem' }}>

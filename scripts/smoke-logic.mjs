@@ -50,6 +50,9 @@ const voiceCases = [
   ['Okay, holding.', null],
   ['Get ready. Five.', null],
   ['Confirm when ready.', null],
+  ['Holding.', null],
+  ['Coming up. Doorway chest stretch. Focus: Forearm on frame near 90 degrees.', null],
+  ['Half-kneeling hip-flexor stretch. Left side. Focus: Square hips. Gentle posterior pelvic tilt.', null],
 ]
 let vf = 0
 for (const [t, e] of voiceCases) {

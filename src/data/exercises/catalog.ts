@@ -1,5 +1,7 @@
 import type { ExerciseDose, ExerciseRecord, MuscleGroup, MovementType, TutorialMedia, VerificationStatus, ImageVerification } from '../types'
 import { tutorialById } from '../tutorials/registry'
+import { guideExtraExercises } from './guideExtras'
+import { crystalMedia } from '../crystalMedia'
 
 export const verificationDate = '2026-12-10' as const
 
@@ -123,7 +125,7 @@ const warmup = (seconds: number): ExerciseDose => ({
  * Daily Full-Body, Front/Middle/Straddle-Pancake progressions, Pole Shoulder,
  * Before/After Pole modules, Gentle Back & Sore-Day, and Quick Stretch.
  */
-export const exerciseCatalog: ExerciseRecord[] = [
+const baseExerciseCatalog: ExerciseRecord[] = [
   // ── Quick Stretch (original Crystal guide) ─────────────────────────────
   ex({
     id: 'hip-flexor-half-kneeling',
@@ -458,7 +460,7 @@ export const exerciseCatalog: ExerciseRecord[] = [
   // ── Front-Split Progression ────────────────────────────────────────────
   ex({
     id: 'leg-swings-sagittal',
-    name: 'Supported leg swings',
+    name: 'Supported front leg swings',
     aliases: ['front-back leg swings'],
     primaryTarget: 'hip_flexors',
     secondaryTargets: ['hamstrings', 'glutes'],
@@ -954,17 +956,17 @@ export const exerciseCatalog: ExerciseRecord[] = [
   }),
   ex({
     id: 'pre-walk',
-    name: 'Pre-pole walk or dance',
+    name: 'Brisk marching',
     aliases: ['prewalk'],
     primaryTarget: 'general',
     secondaryTargets: [],
     equipment: [],
     movementType: 'warmup',
-    setup: 'Before skills, clear space near the pole.',
-    movement: 'Two minutes of easy walking or dancing to raise temperature before dynamic mobility.',
-    expectedFeel: 'Light warmth and steadier breathing.',
-    alignmentCues: ['Loose arms', 'Easy feet', 'No skill attempts yet'],
-    commonMistakes: ['Starting hard tricks cold'],
+    setup: 'Stand tall beside a sturdy chair, barefoot if you can.',
+    movement: 'Alternate steps in place and let the opposite arm swing with each knee lift. Start low and build the pace gradually.',
+    expectedFeel: 'Light warmth and steadier breathing. You should still be able to talk.',
+    alignmentCues: ['Opposite arm swings', 'Start low', 'Build the pace gradually'],
+    commonMistakes: ['Starting the swings before you feel warm'],
     safety: ['This is warm-up, not conditioning'],
     regression: 'Marching in place for 90 seconds.',
     progression: 'Add gentle shoulder rolls while walking.',
@@ -1666,6 +1668,24 @@ export const exerciseCatalog: ExerciseRecord[] = [
   }),
 
 ]
+
+export const exerciseCatalog: ExerciseRecord[] = [...baseExerciseCatalog, ...guideExtraExercises].map((exercise) => {
+  const media = crystalMedia[exercise.id]
+  if (!media) return exercise
+  const youtube = media.tutorialUrl.includes('youtube.com') || media.tutorialUrl.includes('youtu.be')
+  return {
+    ...exercise,
+    photo: media.photo,
+    imageVerification: 'approved',
+    imageNotes: 'Original image extracted from the current routine PDF.',
+    tutorialUrl: media.tutorialUrl,
+    tutorialProvider: media.tutorialProvider,
+    tutorialMedia: 'video',
+    watchLabel: 'Watch Form Tutorial',
+    verificationStatus: youtube ? exercise.verificationStatus : 'form_instructions_checked',
+    verificationNotes: `Tutorial link preserved from the current routine card. ${media.tutorialProvider}.`,
+  }
+})
 
 export const exerciseById = new Map(exerciseCatalog.map((e) => [e.id, e]))
 

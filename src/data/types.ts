@@ -104,6 +104,8 @@ export type Routine = {
   items: RoutineItem[]
   modes?: { id: string; label: string; items: RoutineItem[] }[]
   archived?: boolean
+  /** Keep the listed card order instead of regrouping by body position. */
+  preserveOrder?: boolean
   category: 'primary' | 'optional' | 'archived' | 'conditioning'
 }
 

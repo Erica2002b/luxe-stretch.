@@ -14,11 +14,14 @@ const LEGACY_KEYS = [
   'luxe-stretch.backup-nudge.v2',
 ]
 
+export type SpokenCueLevel = 'full' | 'minimal' | 'off'
+
 export type Settings = {
   leftFirst: boolean
   getSet: 0 | 3 | 5 | 10
   transitionSec: 3 | 5 | 8
   voiceEnabled: boolean
+  spokenCues: SpokenCueLevel
   pacedReps: boolean
   autoAdvanceHolds: boolean
   weekPlan: string[]
@@ -84,16 +87,17 @@ export const defaultSettings: Settings = {
   getSet: 5,
   transitionSec: 5,
   voiceEnabled: true,
+  spokenCues: 'full',
   pacedReps: false,
   autoAdvanceHolds: true,
   weekPlan: [
-    'front-split',
-    'daily-full-body',
-    'middle-split',
+    'strength-a',
     'before-pole',
-    'daily-full-body',
-    'front-split',
-    'gentle-back',
+    'daily-mobility',
+    'strength-b',
+    'before-pole',
+    'daily-mobility',
+    'rest',
   ],
   saturdayTrack: 'A',
   cycleWeek: 1,
@@ -153,9 +157,44 @@ export function backupLegacyData(): string | null {
   return payload
 }
 
+function normalizeSpokenCues(value: unknown): SpokenCueLevel {
+  return value === 'minimal' || value === 'off' ? value : 'full'
+}
+
+const WEEK_PLAN_IDS = new Set([
+  'strength-a',
+  'daily-mobility',
+  'quick-stretch',
+  'strength-b',
+  'floorwork',
+  'back-discomfort',
+  'before-pole',
+  'after-pole',
+  'rest',
+])
+
+function normalizeWeekPlan(plan: unknown): string[] {
+  if (!Array.isArray(plan) || plan.length !== 7) return defaultSettings.weekPlan.slice()
+  return plan.map((id, index) =>
+    typeof id === 'string' && WEEK_PLAN_IDS.has(id) ? id : defaultSettings.weekPlan[index],
+  )
+}
+
+function withSettingsDefaults(data: AppData): AppData {
+  return {
+    ...data,
+    settings: {
+      ...defaultSettings,
+      ...data.settings,
+      spokenCues: normalizeSpokenCues(data.settings?.spokenCues),
+      weekPlan: normalizeWeekPlan(data.settings?.weekPlan),
+    },
+  }
+}
+
 export function migrateIfNeeded(): AppData {
   const existing = readJson<AppData | null>(`${PREFIX}.data`, null)
-  if (existing?.version === 3) return existing
+  if (existing?.version === 3) return withSettingsDefaults(existing)
 
   backupLegacyData()
 
