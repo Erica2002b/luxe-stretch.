@@ -4,7 +4,7 @@ import { primaryRoutines } from './primary'
 import { previousPrimaryRoutines } from './previousPrimary'
 
 export type { Routine, RoutineId, RoutineItem } from '../types'
-export { primaryRoutines } from './primary'
+export { primaryRoutines, beforePoleItemsForModes } from './primary'
 export { previousPrimaryRoutines } from './previousPrimary'
 export { legacyRoutines, archivedGuideRoutines, conditioningRoutines as archivedConditioningRoutines } from '../archive/legacyRoutines'
 

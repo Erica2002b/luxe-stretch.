@@ -1,5 +1,6 @@
 import { exerciseById } from '../data/exercises/catalog'
 import { BODY_POSITION_LABEL, positionForExercise, positionRank } from '../data/positions'
+import { beforePoleItemsForModes } from '../data/routines'
 import { getRoutine, MY_ROUTINE_ID } from './customRoutine'
 import { tutorialById } from '../data/tutorials/registry'
 import type { ExerciseDose, SideKey } from '../data/types'
@@ -69,7 +70,9 @@ export function buildPhases(
   if (!routine) return []
 
   let items = routine.items
-  if (options.modeId && routine.modes) {
+  if (routineId === 'before-pole') {
+    items = beforePoleItemsForModes((options.modeId ?? 'standard').split(','))
+  } else if (options.modeId && routine.modes) {
     const mode = routine.modes.find((m) => m.id === options.modeId)
     if (mode) items = mode.items
   }

@@ -69,6 +69,24 @@ function insertBefore(list: RoutineItem[], beforeId: string, extra: RoutineItem[
   return [...list.slice(0, index), ...extra, ...list.slice(index)]
 }
 
+/** Combine Before Pole focuses. Each focus changes a different part of the warm-up. */
+export function beforePoleItemsForModes(modeIds: string[]): RoutineItem[] {
+  const ids = new Set(modeIds.filter(Boolean))
+  let items = [...beforePoleBase]
+  if (ids.has('climb')) items = replaceItem(items, 'scapular-pulls-feet', item('grounded-climb-prep'))
+  if (ids.has('heels')) items = replaceItem(items, 'calf-raises', item('heels-prep'))
+  const extras: RoutineItem[] = []
+  if (ids.has('pole-sit')) extras.push(item('pole-sit-squeeze'))
+  if (ids.has('floorwork')) {
+    extras.push(
+      item('ninety-ninety-hips', { doseOverride: { target: '6 switches', sides: false, rounds: 1 } }),
+      item('seated-straddle-lifts', { doseOverride: { target: '4 each leg', sides: true, rounds: 1 } }),
+    )
+  }
+  if (extras.length) items = insertBefore(items, 'low-fan-kick', extras)
+  return items
+}
+
 function withSplitOptions(items: RoutineItem[]): RoutineItem[] {
   const out: RoutineItem[] = []
   for (const entry of items) {
@@ -116,7 +134,7 @@ export const primaryRoutines: Routine[] = [
     id: 'before-pole',
     title: 'Before Pole',
     kicker: '12–15 min',
-    line: 'Get warm, then choose one optional focus if useful.',
+    line: 'Get warm, then add any focuses you want that day.',
     purpose:
       'Before-pole warm-up. Increase effort until warm and still able to talk. Keep both feet down on pole drills.',
     estimatedMinutes: [12, 15],

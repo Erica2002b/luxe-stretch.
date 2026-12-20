@@ -1,6 +1,6 @@
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMemo, useState } from 'react'
-import { routineById } from '../data/routines'
+import { beforePoleItemsForModes, routineById } from '../data/routines'
 import { exerciseById } from '../data/exercises/catalog'
 import { appendHistory, loadSession, saveSession, sessionPlayPath } from '../lib/storage'
 
@@ -39,6 +39,7 @@ export function Setup() {
   const routine = routineById.get(kind)
 
   const [modeId, setModeId] = useState(routine?.modes?.[0]?.id ?? '')
+  const [modeIds, setModeIds] = useState<string[]>(['standard'])
   const [picked, setPicked] = useState<string[]>([])
   const [easyPace, setEasyPace] = useState(false)
   const splitStyle = kind === 'daily-mobility' || kind === 'strength-a' || kind === 'strength-b'
@@ -108,6 +109,9 @@ export function Setup() {
   // rest entries intentionally keep activeMs at 0 for history totals
 
   const showModePicker = Boolean(routine.modes?.length)
+  const multiFocus = kind === 'before-pole'
+  const selectedModeKey = multiFocus ? (modeIds.length ? modeIds.join(',') : 'standard') : modeId
+  const combinedCount = multiFocus ? beforePoleItemsForModes(modeIds.length ? modeIds : ['standard']).length : 0
   const afterStyle = kind === 'after-pole'
   const gentleStyle = kind === 'gentle-back' || kind === 'back-discomfort'
 
@@ -126,19 +130,49 @@ export function Setup() {
 
       {showModePicker ? (
         <div style={{ display: 'grid', gap: '0.5rem' }}>
-          <p style={{ margin: 0, fontWeight: 700 }}>Choose a mode</p>
+          <p style={{ margin: 0, fontWeight: 700 }}>{multiFocus ? 'Choose one or more focuses' : 'Choose a mode'}</p>
+          {multiFocus ? (
+            <p className="muted" style={{ margin: 0, fontSize: '0.92rem' }}>
+              Pick all of the above, or any combination. The warm-up stays, and each focus adds or swaps its own moves.
+            </p>
+          ) : null}
+          {multiFocus ? (
+            <div className="row">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setModeIds(routine.modes!.map((mode) => mode.id))}
+              >
+                All of the above
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={() => setModeIds(['standard'])}>
+                Standard only
+              </button>
+            </div>
+          ) : null}
           {routine.modes!.map((m) => (
             <Toggle
               key={m.id}
-              on={modeId === m.id}
+              on={multiFocus ? modeIds.includes(m.id) : modeId === m.id}
               title={m.label}
               body={`${m.items.length} movements`}
               onToggle={() => {
+                if (multiFocus) {
+                  setModeIds((current) =>
+                    current.includes(m.id) ? current.filter((id) => id !== m.id) : [...current, m.id],
+                  )
+                  return
+                }
                 setModeId(m.id)
                 setPicked([])
               }}
             />
           ))}
+          {multiFocus ? (
+            <p className="muted" style={{ margin: 0, fontSize: '0.92rem' }}>
+              {combinedCount} movements in this combination
+            </p>
+          ) : null}
         </div>
       ) : null}
 
@@ -235,13 +269,13 @@ export function Setup() {
                 : picked
             if (afterStyle && picks.length === 0) return
             goPlay(kind, {
-              mode: modeId || undefined,
+              mode: selectedModeKey || undefined,
               picks: picks.length ? picks.join(',') : undefined,
             })
             return
           }
           goPlay(kind, {
-            mode: modeId || undefined,
+            mode: selectedModeKey || undefined,
             picks: picked.length ? picked.join(',') : undefined,
             pace: easyPace ? 'easy' : undefined,
           })
