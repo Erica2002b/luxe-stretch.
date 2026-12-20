@@ -13,9 +13,11 @@ import {
   appendHistory,
   loadSession,
   loadSettings,
+  saveSettings,
   saveSession,
   type ActiveSession,
   type PhaseLog,
+  type Settings,
 } from '../lib/storage'
 import { volumeFromLog } from '../lib/volume'
 import { recordComfortableExposure } from '../lib/progression'
@@ -26,7 +28,6 @@ import {
   type VoiceListener,
 } from '../lib/voice'
 import {
-  buildComingUpPrompt,
   buildHoldPrompt,
   buildRepsPrompt,
   buildSetupPrompt,
@@ -47,11 +48,11 @@ export function Play() {
   )
   const easy = params.get('pace') === 'easy'
   const routine = getRoutine(flow)
-  const settings = useMemo(() => loadSettings(), [])
+  const [settings, setSettings] = useState(() => loadSettings())
 
   const phases = useMemo(
     () => buildPhases(flow, settings, { picks, modeId, easy }),
-    [flow, settings, picks, modeId, easy],
+    [flow, settings.leftFirst, picks, modeId, easy],
   )
 
   const [index, setIndex] = useState(0)
@@ -100,8 +101,15 @@ export function Play() {
   }
 
   function say(text: string | null) {
-    if (!text) return
+    if (!text || settings.spokenCues === 'off') return
     speak(text, settings.voiceEnabled)
+  }
+
+  function setSpokenCues(spokenCues: Settings['spokenCues']) {
+    const next = { ...settings, spokenCues }
+    setSettings(next)
+    saveSettings(next)
+    if (spokenCues === 'off' && window.speechSynthesis) window.speechSynthesis.cancel()
   }
 
   useEffect(() => {
@@ -307,7 +315,6 @@ export function Play() {
       setStage('ready')
       setRemainingMs(nextSeconds != null ? nextSeconds * 1000 : null)
       formAnnouncedRef.current = null
-      say(buildComingUpPrompt({ ...phase, label: nextSide === 'left' ? 'Left' : 'Right' }, settings.spokenCues))
       return
     }
 
@@ -321,7 +328,6 @@ export function Play() {
     setStage('ready')
     setRemainingMs(upcoming.seconds != null ? upcoming.seconds * 1000 : null)
     formAnnouncedRef.current = null
-    say(buildComingUpPrompt(upcoming, settings.spokenCues))
   }
 
   finishRef.current = finishCurrent
@@ -589,6 +595,17 @@ export function Play() {
       ) : null}
 
       {restored ? <p className="pill">Restored · paused with time remaining</p> : null}
+
+      {settings.voiceEnabled ? (
+        <button
+          type="button"
+          className="btn btn-ghost"
+          style={{ justifyContent: 'flex-start', minHeight: '2.5rem', fontSize: '0.85rem', fontWeight: 500 }}
+          onClick={() => setSpokenCues(settings.spokenCues === 'off' ? 'full' : 'off')}
+        >
+          {settings.spokenCues === 'off' ? 'Spoken cues off · tap to turn on' : 'Spoken cues on · tap to turn off'}
+        </button>
+      ) : null}
 
       <div className="pose-frame">
         <img src={phase.photo} alt="" />

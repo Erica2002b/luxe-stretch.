@@ -1,6 +1,7 @@
 type SpeechRecognitionResultLike = {
   isFinal: boolean
-  0?: { transcript: string; confidence?: number }
+  length: number
+  [index: number]: { transcript: string; confidence?: number } | undefined
 }
 
 type SpeechRecognitionEventLike = {
@@ -56,20 +57,16 @@ const COMMANDS: Array<{ phrase: RegExp; command: VoiceCommand }> = [
   { phrase: /\bstop\b/, command: 'pause' },
 ]
 
-/** Ignore command results only while a spoken cue is actually playing. */
-let commandMuteUntil = 0
-let cueSpeaking = false
-
 /** Active listener re-arms the mic; speak() and button taps both call this. */
 let activeVoiceKick: ((fromGesture?: boolean) => void) | null = null
+let cueSpeaking = false
 
-export function muteVoiceCommands(ms: number) {
-  commandMuteUntil = Math.max(commandMuteUntil, Date.now() + Math.max(0, ms))
+export function muteVoiceCommands(_ms: number) {
+  // Commands stay live while a cue is speaking. Kept so older callers stay harmless.
 }
 
 export function voiceCommandsMuted() {
-  const speaking = cueSpeaking || Boolean(typeof window !== 'undefined' && window.speechSynthesis?.speaking)
-  return speaking || Date.now() < commandMuteUntil
+  return false
 }
 
 export function parseVoiceCommand(raw: string): VoiceCommand | null {
@@ -89,11 +86,9 @@ function kickVoice(fromGesture = false) {
   activeVoiceKick?.(fromGesture)
 }
 
-function releaseCueMute(tailMs: number) {
+function releaseCue() {
   cueSpeaking = false
-  commandMuteUntil = Date.now() + Math.max(0, tailMs)
   kickVoice(false)
-  window.setTimeout(() => kickVoice(false), Math.max(0, tailMs) + 20)
 }
 
 export function speak(text: string, enabled: boolean) {
@@ -102,28 +97,28 @@ export function speak(text: string, enabled: boolean) {
   const u = new SpeechSynthesisUtterance(text)
   u.rate = 1.05
   cueSpeaking = true
-  // Safety cap only. Commands come back as soon as the cue ends.
-  muteVoiceCommands(Math.min(12000, Math.max(900, text.length * 70)))
-  u.onend = () => releaseCueMute(320)
-  u.onerror = () => releaseCueMute(180)
+  u.onstart = () => kickVoice(false)
+  u.onend = () => releaseCue()
+  u.onerror = () => releaseCue()
   window.speechSynthesis.speak(u)
-  // Some phones never fire onend. Release the mute once speech has actually stopped.
+  // Some phones stop the mic while speaking and never fire onend. Re-arm as soon as speech stops.
   const started = Date.now()
   const watch = window.setInterval(() => {
     if (!cueSpeaking) {
       window.clearInterval(watch)
       return
     }
+    kickVoice(false)
     const stillTalking = Boolean(window.speechSynthesis?.speaking)
     if (!stillTalking && Date.now() - started > 400) {
       window.clearInterval(watch)
-      releaseCueMute(280)
+      releaseCue()
     }
     if (Date.now() - started > 12000) {
       window.clearInterval(watch)
-      releaseCueMute(200)
+      releaseCue()
     }
-  }, 180)
+  }, 220)
 }
 
 export type VoiceListener = {
@@ -182,17 +177,18 @@ export function createVoiceListener(opts: {
       recognitionActive = true
       startInFlight = false
       lastEventAt = Date.now()
-      if (!stopped) opts.onStatus(voiceCommandsMuted() ? 'Listening · cue playing' : 'Listening')
+      if (!stopped) opts.onStatus('Listening')
     }
     next.onresult = (ev) => {
       lastEventAt = Date.now()
-      if (voiceCommandsMuted()) return
       for (let i = ev.resultIndex; i < ev.results.length; i += 1) {
         const result = ev.results[i]
-        const transcript = result?.[0]?.transcript ?? ''
-        const command = parseVoiceCommand(transcript)
-        if (!command) continue
-        if (result.isFinal || transcript.trim().split(/\s+/).length <= 4) {
+        const altCount = Math.max(1, result.length || 1)
+        for (let alt = 0; alt < altCount; alt += 1) {
+          const transcript = result?.[alt]?.transcript ?? ''
+          const command = parseVoiceCommand(transcript)
+          if (!command) continue
+          // Act on the first interim match so a command does not wait for the phrase to finish.
           emit(command, transcript.trim())
           return
         }
@@ -227,9 +223,8 @@ export function createVoiceListener(opts: {
   }
 
   function emit(command: VoiceCommand, transcript: string) {
-    if (voiceCommandsMuted()) return
     const now = Date.now()
-    if (command === lastCommand && now - lastCommandAt < 1100) return
+    if (command === lastCommand && now - lastCommandAt < 700) return
     lastCommand = command
     lastCommandAt = now
     if (window.speechSynthesis?.speaking) window.speechSynthesis.cancel()
@@ -258,7 +253,7 @@ export function createVoiceListener(opts: {
     startInFlight = true
     try {
       rec.start()
-      opts.onStatus(voiceCommandsMuted() ? 'Listening · cue playing' : 'Listening')
+      opts.onStatus('Listening')
     } catch (err) {
       startInFlight = false
       const name = err instanceof DOMException ? err.name : ''
@@ -295,7 +290,7 @@ export function createVoiceListener(opts: {
   function ensureListening(fromGesture = false) {
     if (stopped) return
     if (recognitionActive) {
-      if (fromGesture) opts.onStatus(voiceCommandsMuted() ? 'Listening · cue playing' : 'Listening')
+      if (fromGesture) opts.onStatus('Listening')
       return
     }
     clearRestartTimer()
@@ -327,7 +322,7 @@ export function createVoiceListener(opts: {
     }
     ensureListening(Boolean(fromGesture))
     if (!stopped && recognitionActive) {
-      opts.onStatus(voiceCommandsMuted() ? 'Listening · cue playing' : 'Listening')
+      opts.onStatus('Listening')
     }
   }
   activeVoiceKick = kick
@@ -335,7 +330,7 @@ export function createVoiceListener(opts: {
   watchdogTimer = window.setInterval(() => {
     if (stopped || startInFlight) return
     if (!recognitionActive) startNow()
-  }, 900)
+  }, 400)
 
   startNow()
 

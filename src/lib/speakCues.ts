@@ -131,13 +131,9 @@ export function buildRepsPrompt(phase: SpeakPhase, level: SpokenCueLevel = 'full
   return parts.filter(Boolean).join(' ')
 }
 
-/** Preview the next move, with a form cue only at the full level. */
-export function buildComingUpPrompt(phase: SpeakPhase, level: SpokenCueLevel = 'full'): string | null {
-  if (level === 'off') return null
-  if (level === 'minimal') return `Coming up. ${softenForTts(phase.moveName)}.`
-  const first = cueLines(phase.cue)[0]
-  const tip = first ? ` Focus: ${first}.` : ''
-  return `Coming up. ${softenForTts(phase.moveName)}.${tip}`
+/** Coming-up lines are no longer spoken. Form is given after Start. */
+export function buildComingUpPrompt(_phase: SpeakPhase, _level: SpokenCueLevel = 'full'): string | null {
+  return null
 }
 
 /** Short status lines such as pause or session saved. Silent when cues are off. */

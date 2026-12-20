@@ -90,14 +90,14 @@ export function SettingsPage() {
 
       <label className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem' }}>
         <span>
-          <strong>Spoken form cues</strong>
+          <strong>Spoken cues</strong>
           <span className="muted" style={{ display: 'block', fontSize: '0.92rem' }}>
-            Full coaching, name and side only, or silence. Commands still work.
+            Form is spoken after Start. Off silences cues. Voice commands still work.
           </span>
         </span>
         <select
           value={settings.spokenCues}
-          disabled={!settings.voiceEnabled}
+          disabled={false}
           onChange={(e) => update({ spokenCues: e.target.value as Settings['spokenCues'] })}
           style={selectStyle}
         >
