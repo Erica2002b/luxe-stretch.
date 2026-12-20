@@ -66,6 +66,7 @@ function sidePhrase(label: string): string {
   const trimmed = label.trim()
   if (/^left\b/i.test(trimmed)) return softenForTts(trimmed.replace(/^left\b/i, 'Left side'))
   if (/^right\b/i.test(trimmed)) return softenForTts(trimmed.replace(/^right\b/i, 'Right side'))
+  if (/^\(/.test(trimmed)) return softenForTts(trimmed.replace(/[()]/g, ''))
   if (/^hold$/i.test(trimmed)) return ''
   if (/warm/i.test(trimmed)) return 'Warm-up'
   return softenForTts(trimmed)

@@ -13,6 +13,9 @@ export type Phase = {
   section: string
   label: string
   side: SideKey
+  /** Both sides share one card. Play walks these in order before leaving the card. */
+  pairedSides?: SideKey[]
+  sideSeconds?: Partial<Record<SideKey, number>>
   kind: 'hold' | 'reps' | 'warmup'
   seconds: number | null
   target?: string
@@ -112,29 +115,37 @@ export function buildPhases(
     const rounds = Math.max(1, dose.rounds)
     const section = BODY_POSITION_LABEL[positionForExercise(exercise.id)]
 
-    for (const side of sideOrder) {
-      for (let round = 0; round < rounds; round += 1) {
-        const sideLabel = side === 'both' ? 'Hold' : side === 'left' ? 'Left' : 'Right'
-        const label =
-          dose.sides
-            ? rounds > 1
-              ? `${sideLabel} ${round + 1}`
-              : sideLabel
-            : rounds > 1
-              ? `${round + 1} of ${rounds}`
-              : dose.kind === 'warmup'
-                ? 'Warm-up'
-                : 'Hold'
-        const seconds = resolveSeconds(dose, exercise.id, side === 'both' ? 'both' : side)
+    for (let round = 0; round < rounds; round += 1) {
+        const paired = dose.sides
+        const firstSide = paired ? sideOrder[0] : 'both'
+        const sidesLabel = sideOrder[0] === 'left' ? '(left and right)' : '(right and left)'
+        const label = paired
+          ? rounds > 1
+            ? `${sidesLabel} · ${round + 1} of ${rounds}`
+            : sidesLabel
+          : rounds > 1
+            ? `${round + 1} of ${rounds}`
+            : dose.kind === 'warmup'
+              ? 'Warm-up'
+              : 'Hold'
+        const sideSeconds = paired
+          ? {
+              left: resolveSeconds(dose, exercise.id, 'left') ?? undefined,
+              right: resolveSeconds(dose, exercise.id, 'right') ?? undefined,
+            }
+          : undefined
+        const seconds = resolveSeconds(dose, exercise.id, firstSide)
         const timedReps = dose.kind === 'reps' && seconds != null
         const tutorial = tutorialById.get(exercise.id)
         phases.push({
-          id: `${exercise.id}-${side}-${round}-${phases.length}`,
+          id: `${exercise.id}-${paired ? 'both' : firstSide}-${round}-${phases.length}`,
           moveId: exercise.id,
           moveName: exercise.name,
           section,
           label,
-          side,
+          side: paired ? 'both' : firstSide,
+          pairedSides: paired ? sideOrder : undefined,
+          sideSeconds,
           kind: timedReps ? 'hold' : dose.kind === 'warmup' ? 'warmup' : dose.kind,
           seconds,
           target: dose.kind === 'reps' ? dose.target : undefined,
@@ -157,7 +168,6 @@ export function buildPhases(
           note: exercise.imageNotes,
           primaryTarget: exercise.primaryTarget,
         })
-      }
     }
   }
 
@@ -173,8 +183,10 @@ export function estimateDurationMs(
   const transition = settings.transitionSec * 1000
   let total = 0
   for (const phase of phases) {
-    if (phase.kind === 'reps') total += 25_000
-    else total += (phase.seconds ?? 30) * 1000
+    if (phase.kind === 'reps') total += 25_000 * (phase.pairedSides?.length ?? 1)
+    else if (phase.pairedSides?.length) {
+      for (const side of phase.pairedSides) total += (phase.sideSeconds?.[side] ?? phase.seconds ?? 30) * 1000
+    } else total += (phase.seconds ?? 30) * 1000
     total += transition + settings.getSet * 1000
   }
   return total

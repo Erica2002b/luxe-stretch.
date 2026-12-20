@@ -55,6 +55,7 @@ export function Play() {
   )
 
   const [index, setIndex] = useState(0)
+  const [sideStep, setSideStep] = useState(0)
   const [stage, setStage] = useState<Stage>('ready')
   const [remainingMs, setRemainingMs] = useState<number | null>(null)
   const [getSetLeft, setGetSetLeft] = useState(0)
@@ -81,6 +82,16 @@ export function Play() {
   const stageRef = useRef<Stage>(stage)
   const phase = phases[index] as Phase | undefined
   const nextPhase = phases[index + 1] as Phase | undefined
+  const activeSide = phase?.pairedSides?.[sideStep] ?? phase?.side ?? 'both'
+  const activeSeconds =
+    phase?.pairedSides && activeSide !== 'both'
+      ? (phase.sideSeconds?.[activeSide] ?? phase.seconds)
+      : (phase?.seconds ?? null)
+
+  function spokenPhase(current: Phase) {
+    if (!current.pairedSides) return current
+    return { ...current, label: activeSide === 'left' ? 'Left' : 'Right' }
+  }
   stageRef.current = stage
 
   /** Chrome often drops recognition after a tap + TTS — re-arm from the gesture. */
@@ -98,6 +109,7 @@ export function Play() {
     if (existing && existing.routineId === flow && phases.length) {
       const safeIndex = Math.min(existing.index, Math.max(0, phases.length - 1))
       setIndex(safeIndex)
+      setSideStep(existing.sideStep ?? 0)
       setLog(existing.log ?? [])
       setRemainingMs(existing.remainingMs)
       setStage(existing.stage === 'running' || existing.stage === 'getset' ? 'paused' : existing.stage)
@@ -116,13 +128,14 @@ export function Play() {
       modeId,
       picks,
       index,
+      sideStep,
       remainingMs,
       stage: stage === 'getset' ? 'ready' : stage,
       log,
       updatedAt: Date.now(),
     }
     saveSession(snapshot)
-  }, [flow, routine, modeId, picks, index, remainingMs, stage, log, phase])
+  }, [flow, routine, modeId, picks, index, sideStep, remainingMs, stage, log, phase])
 
   useEffect(() => {
     setTutorialOpen(false)
@@ -182,16 +195,16 @@ export function Play() {
   }
 
   function beginHold() {
-    if (!phase || phase.seconds == null) return
+    if (!phase || activeSeconds == null) return
     clearTickers()
-    const budget = remainingMs ?? phase.seconds * 1000
+    const budget = remainingMs ?? activeSeconds * 1000
     setRemainingMs(budget)
     const resuming = stageRef.current === 'paused'
     setStage('running')
     if (resuming) {
       say(buildStatusPrompt('Holding.', settings.spokenCues))
     } else if (formAnnouncedRef.current !== phase.id) {
-      say(buildHoldPrompt(phase, settings.spokenCues))
+      say(buildHoldPrompt(spokenPhase(phase), settings.spokenCues))
       formAnnouncedRef.current = phase.id
     }
     // Count from the clock, not from interval ticks, so a slow phone still times the hold.
@@ -221,16 +234,16 @@ export function Play() {
 
     if (phase.kind === 'reps') {
       setStage('reps')
-      say(buildRepsPrompt(phase, settings.spokenCues))
+      say(buildRepsPrompt(spokenPhase(phase), settings.spokenCues))
       formAnnouncedRef.current = phase.id
       return
     }
 
-    if (settings.getSet > 0) {
+    if (settings.getSet > 0 && sideStep === 0) {
       clearTickers()
       setStage('getset')
       setGetSetLeft(settings.getSet)
-      say(buildSetupPrompt(phase, settings.spokenCues))
+      say(buildSetupPrompt(spokenPhase(phase), settings.spokenCues))
       formAnnouncedRef.current = phase.id
       const endsAt = Date.now() + settings.getSet * 1000
       getSetRef.current = window.setInterval(() => {
@@ -261,19 +274,19 @@ export function Play() {
     beginHold()
   }
 
-  function finishCurrent(forced?: 'completed' | 'partial' | 'skipped') {
+  function finishCurrent(forced?: 'completed' | 'partial' | 'skipped', leaveCard = false) {
     if (stageRef.current === 'running') syncHoldClock()
     clearTickers()
     holdEndsAtRef.current = null
     holdClockRef.current = null
     if (!phase) return
-    const budgetMs = phase.seconds != null ? phase.seconds * 1000 : null
+    const budgetMs = activeSeconds != null ? activeSeconds * 1000 : null
     const status = forced ?? classifyPhase(activeMsRef.current, budgetMs)
     const entry: PhaseLog = {
       moveId: phase.moveId,
       moveName: phase.moveName,
-      label: phase.label,
-      side: phase.side,
+      label: phase.pairedSides ? `${activeSide === 'left' ? 'Left' : 'Right'}` : phase.label,
+      side: activeSide,
       status,
       activeMs: activeMsRef.current,
       budgetMs,
@@ -282,9 +295,21 @@ export function Play() {
     const nextLog = [...log, entry]
     setLog(nextLog)
     if (status === 'completed' || status === 'partial') {
-      recordComfortableExposure(phase.moveId, phase.side, phase.seconds ?? undefined)
+      recordComfortableExposure(phase.moveId, activeSide, activeSeconds ?? undefined)
     }
     activeMsRef.current = 0
+
+    const sides = phase.pairedSides
+    if (sides && sideStep + 1 < sides.length && !leaveCard) {
+      const nextSide = sides[sideStep + 1]
+      const nextSeconds = phase.sideSeconds?.[nextSide] ?? phase.seconds
+      setSideStep(sideStep + 1)
+      setStage('ready')
+      setRemainingMs(nextSeconds != null ? nextSeconds * 1000 : null)
+      formAnnouncedRef.current = null
+      say(buildComingUpPrompt({ ...phase, label: nextSide === 'left' ? 'Left' : 'Right' }, settings.spokenCues))
+      return
+    }
 
     if (index + 1 >= phases.length) {
       completeSession(nextLog)
@@ -292,6 +317,7 @@ export function Play() {
     }
     const upcoming = phases[index + 1]
     setIndex(index + 1)
+    setSideStep(0)
     setStage('ready')
     setRemainingMs(upcoming.seconds != null ? upcoming.seconds * 1000 : null)
     formAnnouncedRef.current = null
@@ -306,21 +332,29 @@ export function Play() {
     holdEndsAtRef.current = null
     holdClockRef.current = null
     if (!phase) return
-    const budgetMs = phase.seconds != null ? phase.seconds * 1000 : null
+    const budgetMs = activeSeconds != null ? activeSeconds * 1000 : null
     let status = classifyPhase(activeMsRef.current, budgetMs)
     if (activeMsRef.current < 400) status = 'skipped'
     else if (status === 'completed') status = 'partial'
     const entry: PhaseLog = {
       moveId: phase.moveId,
       moveName: phase.moveName,
-      label: phase.label,
-      side: phase.side,
+      label: phase.pairedSides ? `${activeSide === 'left' ? 'Left' : 'Right'}` : phase.label,
+      side: activeSide,
       status,
       activeMs: activeMsRef.current,
       budgetMs,
       primaryTarget: phase.primaryTarget,
     }
-    const nextLog = [...log, entry]
+    const skippedRest =
+      phase.pairedSides?.slice(sideStep + 1).map((side) => ({
+        ...entry,
+        side,
+        label: side === 'left' ? 'Left' : 'Right',
+        status: 'skipped' as const,
+        activeMs: 0,
+      })) ?? []
+    const nextLog = [...log, entry, ...skippedRest]
     setLog(nextLog)
     activeMsRef.current = 0
     if (index + 1 >= phases.length) {
@@ -329,6 +363,7 @@ export function Play() {
     }
     const upcoming = phases[index + 1]
     setIndex(index + 1)
+    setSideStep(0)
     setStage('ready')
     setRemainingMs(upcoming.seconds != null ? upcoming.seconds * 1000 : null)
     formAnnouncedRef.current = null
@@ -338,16 +373,28 @@ export function Play() {
     clearTickers()
     holdEndsAtRef.current = null
     holdClockRef.current = null
+    if (sideStep > 0 && phase) {
+      const firstSide = phase.pairedSides?.[0]
+      const firstSeconds = firstSide ? (phase.sideSeconds?.[firstSide] ?? phase.seconds) : phase.seconds
+      setSideStep(0)
+      setStage('ready')
+      activeMsRef.current = 0
+      formAnnouncedRef.current = null
+      if (firstSeconds != null) setRemainingMs(firstSeconds * 1000)
+      setLog((prev) => prev.slice(0, Math.max(0, prev.length - 1)))
+      return
+    }
     if (index === 0) {
       setStage('ready')
       activeMsRef.current = 0
       formAnnouncedRef.current = null
-      if (phase?.seconds != null) setRemainingMs(phase.seconds * 1000)
+      if (activeSeconds != null) setRemainingMs(activeSeconds * 1000)
       return
     }
     setLog((prev) => prev.slice(0, Math.max(0, index - 1)))
     const prevPhase = phases[index - 1]
     setIndex(index - 1)
+    setSideStep(0)
     setStage('ready')
     setRemainingMs(prevPhase.seconds != null ? prevPhase.seconds * 1000 : null)
     activeMsRef.current = 0
@@ -355,10 +402,10 @@ export function Play() {
   }
 
   function adjust(deltaSec: number) {
-    if (!phase || phase.seconds == null) return
+    if (!phase || activeSeconds == null) return
     const current =
       stageRef.current === 'running' ? syncHoldClock() : remainingMs
-    const next = Math.max(5000, (current ?? phase.seconds * 1000) + deltaSec * 1000)
+    const next = Math.max(5000, (current ?? activeSeconds * 1000) + deltaSec * 1000)
     setRemainingMs(next)
     if (stageRef.current === 'running') holdEndsAtRef.current = Date.now() + next
   }
@@ -386,7 +433,7 @@ export function Play() {
   function endNow() {
     clearTickers()
     if (phase && stage !== 'done') {
-      const budgetMs = phase.seconds != null ? phase.seconds * 1000 : null
+      const budgetMs = activeSeconds != null ? activeSeconds * 1000 : null
       const status = classifyPhase(activeMsRef.current, budgetMs)
       completeSession([
         ...log,
@@ -394,7 +441,7 @@ export function Play() {
           moveId: phase.moveId,
           moveName: phase.moveName,
           label: phase.label,
-          side: phase.side,
+          side: activeSide,
           status,
           activeMs: activeMsRef.current,
           budgetMs,
@@ -432,6 +479,7 @@ export function Play() {
       // Mid-move: count partial/completed from elapsed time, then advance.
       if (live === 'reps') finishCurrent('completed')
       else if (live === 'running' || live === 'paused' || live === 'getset') finishCurrent()
+      else if (phase?.pairedSides && sideStep + 1 < phase.pairedSides.length) finishCurrent()
       else finishCurrent('skipped')
       return
     }
@@ -446,6 +494,7 @@ export function Play() {
     if (command === 'repeat') {
       clearTickers()
       activeMsRef.current = 0
+      setSideStep(0)
       if (phase?.seconds != null) setRemainingMs(phase.seconds * 1000)
       setStage('ready')
       formAnnouncedRef.current = null
@@ -533,6 +582,11 @@ export function Play() {
         {phase.moveName}
       </h1>
       <p style={{ margin: 0, fontWeight: 700 }}>{phase.label}</p>
+      {phase.pairedSides ? (
+        <p className="muted" style={{ margin: 0, fontSize: '0.92rem' }}>
+          {activeSide === 'left' ? 'Left side' : 'Right side'}
+        </p>
+      ) : null}
 
       {restored ? <p className="pill">Restored · paused with time remaining</p> : null}
 
@@ -661,14 +715,14 @@ export function Play() {
       </p>
 
       <div style={{ display: 'flex', alignItems: 'end', gap: '0.75rem', flexWrap: 'wrap' }}>
-        {phase.seconds != null && (stage === 'ready' || stage === 'paused') ? (
+        {activeSeconds != null && (stage === 'ready' || stage === 'paused') ? (
           <button
             type="button"
             className="timer"
             onClick={stage === 'paused' ? resume : startPhase}
-            aria-label={stage === 'paused' ? 'Resume timer' : `Start ${phase.seconds} second timer`}
+            aria-label={stage === 'paused' ? 'Resume timer' : `Start ${activeSeconds} second timer`}
           >
-            {formatClock(remainingMs ?? phase.seconds * 1000)}
+            {formatClock(remainingMs ?? activeSeconds * 1000)}
           </button>
         ) : (
           <div className="timer">
@@ -676,7 +730,7 @@ export function Play() {
               ? getSetLeft
               : phase.kind === 'reps'
                 ? phase.target
-                : formatClock(remainingMs ?? (phase.seconds ?? 0) * 1000)}
+                : formatClock(remainingMs ?? (activeSeconds ?? 0) * 1000)}
           </div>
         )}
         <span className="muted" style={{ paddingBottom: '0.45rem' }}>
@@ -686,8 +740,8 @@ export function Play() {
               ? 'Reps'
               : phase.target
                 ? phase.target
-                : phase.seconds != null
-                  ? `${phase.seconds} seconds`
+                : activeSeconds != null
+                  ? `${activeSeconds} seconds`
                   : 'Hold'}
         </span>
       </div>
@@ -714,7 +768,7 @@ export function Play() {
       <div className="grid-2">
         {stage === 'ready' || stage === 'paused' ? (
           <button type="button" className="btn btn-primary" style={{ minHeight: '3.3rem' }} onClick={stage === 'paused' ? resume : startPhase}>
-            {stage === 'paused' ? 'Resume' : phase.seconds != null ? `Start ${phase.seconds}s timer` : 'Start'}
+            {stage === 'paused' ? 'Resume' : activeSeconds != null ? `Start ${activeSeconds}s timer` : 'Start'}
           </button>
         ) : stage === 'running' || stage === 'getset' ? (
           <button type="button" className="btn btn-primary" style={{ minHeight: '3.3rem' }} onClick={pause} disabled={stage === 'getset'}>
@@ -731,7 +785,8 @@ export function Play() {
           style={{ minHeight: '3.3rem' }}
           onClick={() => {
             if (stage === 'reps') finishCurrent('completed')
-            else if (stage === 'running' || stage === 'paused') finishCurrent()
+            else if (stage === 'running' || stage === 'paused' || stage === 'getset') finishCurrent()
+            else if (phase.pairedSides && sideStep + 1 < phase.pairedSides.length) finishCurrent()
             else finishCurrent('skipped')
           }}
         >

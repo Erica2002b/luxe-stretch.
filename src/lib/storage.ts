@@ -50,6 +50,7 @@ export type ActiveSession = {
   modeId?: string
   picks?: string[]
   index: number
+  sideStep?: number
   remainingMs: number | null
   stage: 'ready' | 'getset' | 'running' | 'paused' | 'reps'
   log: PhaseLog[]
