@@ -574,7 +574,7 @@ export function Play() {
   if (!phase) return null
 
   return (
-    <main className="app-shell" onPointerDownCapture={rearmVoice}>
+    <main className="app-shell">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem' }}>
         <p className="muted" style={{ margin: 0, fontSize: '0.92rem' }}>
           {routine.title} · {phase.section}
@@ -604,6 +604,23 @@ export function Play() {
           onClick={() => setSpokenCues(settings.spokenCues === 'off' ? 'full' : 'off')}
         >
           {settings.spokenCues === 'off' ? 'Spoken cues off · tap to turn on' : 'Spoken cues on · tap to turn off'}
+        </button>
+      ) : null}
+
+      {settings.voiceEnabled ? (
+        <button
+          type="button"
+          className="btn btn-ghost"
+          style={{ justifyContent: 'flex-start', minHeight: '2.5rem', fontSize: '0.85rem', fontWeight: 500 }}
+          onClick={() => {
+            rearmVoice()
+            if (/idle|paused|unavailable|permission|tap to listen/i.test(voiceStatus)) {
+              setVoiceEpoch((n) => n + 1)
+            }
+          }}
+        >
+          {voiceStatus}
+          {heard ? ` · Heard: ${heard}` : ' · Say next, pause, done, skip, back, start'}
         </button>
       ) : null}
 
@@ -848,22 +865,6 @@ export function Play() {
           End
         </button>
       </div>
-
-      <button
-        type="button"
-        className="btn btn-ghost"
-        style={{ justifyContent: 'flex-start', minHeight: '2.5rem', fontSize: '0.85rem', fontWeight: 500 }}
-        onClick={() => {
-          // Soft re-arm first; full recreate only if still idle.
-          rearmVoice()
-          if (/idle|paused|unavailable|permission/i.test(voiceStatus)) {
-            setVoiceEpoch((n) => n + 1)
-          }
-        }}
-      >
-        {voiceStatus}
-        {heard ? ` · Heard: ${heard}` : ' · Say next, pause, done, skip, back, start'}
-      </button>
 
       {helpOpen ? (
         <div className="help-panel">
