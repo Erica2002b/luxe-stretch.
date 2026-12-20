@@ -805,6 +805,7 @@ export function Play() {
             else if (stage === 'running' || stage === 'paused' || stage === 'getset') finishCurrent()
             else if (phase.pairedSides && sideStep + 1 < phase.pairedSides.length) finishCurrent()
             else finishCurrent('skipped')
+            rearmVoice()
           }}
         >
           {phase.kind === 'reps' && stage === 'reps' ? 'Done' : 'Next'}

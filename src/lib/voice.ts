@@ -289,12 +289,13 @@ export function createVoiceListener(opts: {
 
   function ensureListening(fromGesture = false) {
     if (stopped) return
-    if (recognitionActive) {
-      if (fromGesture) opts.onStatus('Listening')
+    if (recognitionActive && !fromGesture) {
       return
     }
     clearRestartTimer()
     if (fromGesture) {
+      // A button tap often kills recognition without firing onend. Start a fresh one from the gesture.
+      rebuild()
       startNow()
       return
     }
@@ -305,31 +306,42 @@ export function createVoiceListener(opts: {
     ensureListening(true)
   }
 
+  function onUserGestureEnd() {
+    // Restart again after the tap finishes, because the click handler can stop the mic.
+    window.setTimeout(() => ensureListening(true), 0)
+    window.setTimeout(() => {
+      if (!stopped && !recognitionActive) ensureListening(false)
+    }, 250)
+  }
+
   function onVisible() {
     if (stopped) return
     if (document.visibilityState === 'visible') ensureListening(false)
   }
 
   document.addEventListener('pointerdown', onUserGesture, true)
-  document.addEventListener('touchend', onUserGesture, true)
+  document.addEventListener('pointerup', onUserGestureEnd, true)
+  document.addEventListener('touchend', onUserGestureEnd, true)
   document.addEventListener('keydown', onUserGesture, true)
   document.addEventListener('visibilitychange', onVisible)
 
   const kick = (fromGesture?: boolean) => {
-    if (!fromGesture && recognitionActive && Date.now() - lastEventAt > 1500) {
-      // Cue finished but the old recognizer never reported back. Replace it.
+    if (recognitionActive && Date.now() - lastEventAt > 1200) {
+      // The mic looks alive but has not reported anything. Replace it.
       rebuild()
+      recognitionActive = false
     }
     ensureListening(Boolean(fromGesture))
-    if (!stopped && recognitionActive) {
-      opts.onStatus('Listening')
-    }
   }
   activeVoiceKick = kick
 
   watchdogTimer = window.setInterval(() => {
     if (stopped || startInFlight) return
     if (!recognitionActive) startNow()
+    else if (Date.now() - lastEventAt > 2500) {
+      rebuild()
+      startNow()
+    }
   }, 400)
 
   startNow()
@@ -346,7 +358,8 @@ export function createVoiceListener(opts: {
       }
       if (activeVoiceKick === kick) activeVoiceKick = null
       document.removeEventListener('pointerdown', onUserGesture, true)
-      document.removeEventListener('touchend', onUserGesture, true)
+      document.removeEventListener('pointerup', onUserGestureEnd, true)
+      document.removeEventListener('touchend', onUserGestureEnd, true)
       document.removeEventListener('keydown', onUserGesture, true)
       document.removeEventListener('visibilitychange', onVisible)
       try {
@@ -372,6 +385,9 @@ export function createVoiceListener(opts: {
     nudge() {
       if (stopped) stopped = false
       ensureListening(true)
+      window.setTimeout(() => {
+        if (!stopped && !recognitionActive) ensureListening(true)
+      }, 200)
     },
     setHandler(fn: typeof opts.onCommand) {
       handler = fn

@@ -131,11 +131,6 @@ export function buildRepsPrompt(phase: SpeakPhase, level: SpokenCueLevel = 'full
   return parts.filter(Boolean).join(' ')
 }
 
-/** Coming-up lines are no longer spoken. Form is given after Start. */
-export function buildComingUpPrompt(_phase: SpeakPhase, _level: SpokenCueLevel = 'full'): string | null {
-  return null
-}
-
 /** Short status lines such as pause or session saved. Silent when cues are off. */
 export function buildStatusPrompt(text: string, level: SpokenCueLevel): string | null {
   return level === 'off' ? null : text
