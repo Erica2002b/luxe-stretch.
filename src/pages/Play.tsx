@@ -661,15 +661,34 @@ export function Play() {
       </p>
 
       <div style={{ display: 'flex', alignItems: 'end', gap: '0.75rem', flexWrap: 'wrap' }}>
-        <div className="timer">
-          {stage === 'getset'
-            ? getSetLeft
-            : phase.kind === 'reps'
-              ? phase.target
-              : formatClock(remainingMs ?? (phase.seconds ?? 0) * 1000)}
-        </div>
+        {phase.seconds != null && (stage === 'ready' || stage === 'paused') ? (
+          <button
+            type="button"
+            className="timer"
+            onClick={stage === 'paused' ? resume : startPhase}
+            aria-label={stage === 'paused' ? 'Resume timer' : `Start ${phase.seconds} second timer`}
+          >
+            {formatClock(remainingMs ?? phase.seconds * 1000)}
+          </button>
+        ) : (
+          <div className="timer">
+            {stage === 'getset'
+              ? getSetLeft
+              : phase.kind === 'reps'
+                ? phase.target
+                : formatClock(remainingMs ?? (phase.seconds ?? 0) * 1000)}
+          </div>
+        )}
         <span className="muted" style={{ paddingBottom: '0.45rem' }}>
-          {stage === 'getset' ? 'Get set' : phase.kind === 'reps' ? 'Reps' : phase.target ? phase.target : 'Hold'}
+          {stage === 'getset'
+            ? 'Get set'
+            : phase.kind === 'reps'
+              ? 'Reps'
+              : phase.target
+                ? phase.target
+                : phase.seconds != null
+                  ? `${phase.seconds} seconds`
+                  : 'Hold'}
         </span>
       </div>
 
@@ -695,7 +714,7 @@ export function Play() {
       <div className="grid-2">
         {stage === 'ready' || stage === 'paused' ? (
           <button type="button" className="btn btn-primary" style={{ minHeight: '3.3rem' }} onClick={stage === 'paused' ? resume : startPhase}>
-            {stage === 'paused' ? 'Resume' : 'Start'}
+            {stage === 'paused' ? 'Resume' : phase.seconds != null ? `Start ${phase.seconds}s timer` : 'Start'}
           </button>
         ) : stage === 'running' || stage === 'getset' ? (
           <button type="button" className="btn btn-primary" style={{ minHeight: '3.3rem' }} onClick={pause} disabled={stage === 'getset'}>

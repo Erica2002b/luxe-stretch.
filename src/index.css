@@ -285,6 +285,19 @@ img {
   letter-spacing: -0.03em;
 }
 
+button.timer {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+}
+
+button.timer:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
 .row {
   display: flex;
   gap: 0.5rem;
